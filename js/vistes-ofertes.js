@@ -337,10 +337,10 @@ window.Vistes = window.Vistes || {};
     return `<ol class="passos" aria-label="Progrés de la candidatura">${PASSOS.map((p, j) => `<li class="${j < i ? 'fet' : j === i ? 'actual' : ''}">${esc(p)}</li>`).join('')}</ol>`;
   };
 
+  let filtreCand = 'actives';
   V.mevesCandidatures = (el) => {
     const cs = U.ordenar(D.taula('Candidatures'), 'data', -1);
     const obertes = actives(cs);
-    const tancades = cs.filter((c) => !obertes.includes(c));
     const targeta = (c) => {
       const o = D.perId('Ofertes', c.oferta_id) || {};
       return `<article class="candidatura">
@@ -353,16 +353,28 @@ window.Vistes = window.Vistes || {};
         ${!Regles.ESTATS_CANDIDATURA_TANCATS.includes(c.estat) ? `<footer><button type="button" class="boton mini secundario" data-retira="${c.id}">Retira la candidatura</button></footer>` : ''}
       </article>`;
     };
+    const FILTRES = [
+      ['actives', 'Actives', (c) => obertes.includes(c), 'enviades, en revisió, entrevista o finalista'],
+      ['entrevistes', 'Entrevistes', (c) => c.estat === 'Entrevista', 'amb entrevista agendada'],
+      ['finalista', 'Finalista', (c) => c.estat === 'Finalista', ''],
+      ['acceptades', 'Acceptades', (c) => c.estat === 'Acceptada', ''],
+      ['tancades', 'Rebutjades o retirades', (c) => ['Rebutjada', 'Retirada'].includes(c.estat), ''],
+      ['totes', 'Totes', () => true, ''],
+    ];
+    if (!FILTRES.some((f) => f[0] === filtreCand)) filtreCand = 'actives';
+    const [, titolFiltre, prova] = FILTRES.find((f) => f[0] === filtreCand);
+    const visibles = cs.filter(prova);
     el.innerHTML = `
-      <div class="kpis">
-        ${C.kpi('Actives', obertes.length, '', '')}
-        ${C.kpi('Entrevistes', cs.filter((c) => c.estat === 'Entrevista').length, '')}
-        ${C.kpi('Finalista', cs.filter((c) => c.estat === 'Finalista').length, '')}
-        ${C.kpi('Ofertes obertes', D.taula('Ofertes').filter((o) => o.estat === 'Publicada').length, '<a href="#/ofertes-alumne">Veure ofertes</a>')}
+      <div class="kpis filtres-kpi" role="group" aria-label="Filtra les candidatures">
+        ${FILTRES.map(([clau, titol, fn, detall]) => `<button type="button" class="kpi ${clau === filtreCand ? 'actiu' : ''}" aria-pressed="${clau === filtreCand}" data-filtre="${clau}">
+          <span>${esc(titol)}</span><strong>${cs.filter(fn).length}</strong><small>${esc(detall)}</small></button>`).join('')}
       </div>
-      <h2 class="seccio">Candidatures actives</h2>
-      <div class="llista-candidatures">${obertes.map(targeta).join('') || '<p class="tenue">No tens cap candidatura activa. <a href="#/ofertes-alumne">Mira les ofertes per al teu cicle</a>.</p>'}</div>
-      ${tancades.length ? `<h2 class="seccio">Historial</h2><div class="llista-candidatures">${tancades.map(targeta).join('')}</div>` : ''}`;
+      <p class="tenue"><a href="#/ofertes-alumne">Veure les ofertes obertes per al teu cicle (${D.taula('Ofertes').filter((o) => o.estat === 'Publicada').length})</a></p>
+      <h2 class="seccio">${esc(titolFiltre)} (${visibles.length})</h2>
+      <div class="llista-candidatures">${visibles.map(targeta).join('') || (filtreCand === 'actives'
+        ? '<p class="tenue">No tens cap candidatura activa. <a href="#/ofertes-alumne">Mira les ofertes per al teu cicle</a>.</p>'
+        : '<p class="tenue">No tens cap candidatura en aquest estat.</p>')}</div>`;
+    el.querySelectorAll('[data-filtre]').forEach((bt) => { bt.onclick = () => { filtreCand = bt.dataset.filtre; App.refrescar(); }; });
     el.addEventListener('click', async (ev) => {
       const b = ev.target.closest('[data-retira]');
       if (!b || !confirm("Segur que vols retirar aquesta candidatura? L'empresa deixarà de tenir-la en compte.")) return;

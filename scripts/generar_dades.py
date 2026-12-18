@@ -363,6 +363,14 @@ def main():
     alumne_demo = max((a for a in alumnes if a["id"] not in practica_de and a["id"] not in finalitzats),
                       key=lambda a: len({c["estat"] for c in cand_per_alumne.get(a["id"], [])}))
 
+    # Que l'alumne/a de prova tingui candidatures en tots els estats principals
+    estats_demo = {c["estat"] for c in cand_per_alumne.get(alumne_demo["id"], [])}
+    ja = {c["oferta_id"] for c in cand_per_alumne.get(alumne_demo["id"], [])}
+    lliures = [o for o in ofertes if alumne_demo["cicle"] in o["cicles"].split(";") and o["estat"] != "Esborrany" and o["id"] not in ja]
+    for estat in ["Entrevista", "Rebutjada", "Retirada"]:
+        if estat not in estats_demo and lliures:
+            nova_candidatura(alumne_demo, lliures.pop(0), estat, AVUI - timedelta(days=random.randint(5, 30)))
+
     def pes_empresa(e):
         ofs = {o["id"] for o in oferta_de_empresa.get(e["id"], [])}
         return (sum(1 for c in candidatures if c["oferta_id"] in ofs), sum(1 for p in practiques if p["empresa_id"] == e["id"]))
