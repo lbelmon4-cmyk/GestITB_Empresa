@@ -1,0 +1,234 @@
+/* Aplicació: inici de sessió, menú segons el perfil i navegació entre vistes. */
+const App = (() => {
+  const { esc } = U;
+  const V = window.Vistes;
+  const $ = (id) => document.getElementById(id);
+
+  // Menú i rutes de cada perfil. La primera ruta és la pàgina d'inici.
+  const MENUS = {
+    admin: [
+      { items: [['panell', 'Panell']] },
+      { grup: "CRM d'empreses", items: [['crm/prospeccio', 'Prospecció'], ['crm/empreses', 'Empreses'], ['crm/acollint', 'Acollint alumnat']] },
+      { grup: 'Ofertes', items: [['ofertes', 'Ofertes'], ['candidatures', 'Candidatures']] },
+      { grup: 'Alumnat', items: [['alumnat', 'Alumnat per cicle'], ['practiques', 'Pràctiques'], ['seguiment', 'Seguiment']] },
+      { grup: 'Sistema', items: [['usuaris', 'Usuaris'], ['dades', 'Origen de dades']] },
+    ],
+    alumne: [
+      { items: [['les-meves-candidatures', 'Les meves candidatures'], ['ofertes-alumne', 'Ofertes per a mi'], ['la-meva-practica', 'La meva pràctica'], ['perfil', 'El meu perfil']] },
+    ],
+    empresa: [
+      { items: [['inici', 'Inici'], ['ofertes', 'Les nostres ofertes'], ['candidatures', 'Candidats'], ['alumnat-empresa', 'Alumnat en pràctiques'], ['dades-empresa', "Dades de l'empresa"]] },
+    ],
+    empresa_pendent: [
+      { items: [['dades-empresa', "Dades de l'empresa"]] },
+    ],
+    tutor_empresa: [
+      { items: [['el-meu-alumnat', 'El meu alumnat'], ['candidatures', 'Candidatures'], ['ofertes', "Ofertes de l'empresa"]] },
+    ],
+  };
+
+  const RUTES = {
+    panell: ['Panell de coordinació', V.panell],
+    'crm/prospeccio': ["Prospecció d'empreses", V.prospeccio],
+    'crm/empreses': ['Empreses', V.empreses],
+    'crm/acollint': ['Empreses que acullen alumnat', V.acollint],
+    'crm/empresa': ['Empresa', V.empresa],
+    ofertes: ['Ofertes de pràctiques', V.ofertes],
+    oferta: ['Oferta', V.oferta],
+    candidatures: ['Candidatures', V.candidatures],
+    alumnat: ['Alumnat per cicle', V.alumnat],
+    alumne: ['Alumne/a', V.alumne],
+    practiques: ['Pràctiques', V.practiques],
+    seguiment: ['Seguiment', V.seguiment],
+    usuaris: ['Usuaris i accessos', V.usuaris],
+    dades: ['Origen de dades', V.dades],
+    'les-meves-candidatures': ['Les meves candidatures', V.mevesCandidatures],
+    'ofertes-alumne': ['Ofertes per al meu cicle', V.ofertesAlumne],
+    'la-meva-practica': ['La meva pràctica', V.laMevaPractica],
+    perfil: ['El meu perfil', V.perfil],
+    inici: ['Inici', V.empresaInici],
+    'alumnat-empresa': ['Alumnat en pràctiques', V.empresaAlumnat],
+    'dades-empresa': ["Dades de l'empresa", V.empresaDades],
+    'el-meu-alumnat': ['El meu alumnat', V.elMeuAlumnat],
+  };
+
+  const menuActual = () => {
+    const u = D.usuari;
+    if (!u) return [];
+    if (u.rol === 'empresa' && u.pendent) return MENUS.empresa_pendent;
+    return MENUS[u.rol] || [];
+  };
+  const rutesPermeses = () => {
+    const base = menuActual().flatMap((g) => g.items.map(([r]) => r));
+    const fitxes = { admin: ['crm/empresa', 'oferta', 'alumne'], empresa: ['oferta'], tutor_empresa: ['oferta'] };
+    return [...base, ...((D.usuari && !D.usuari.pendent && fitxes[D.usuari.rol]) || [])];
+  };
+
+  function titol(t) { $('titol').textContent = t; document.title = `${t} · GestITB`; }
+
+  // ---------- Navegació ----------
+  function pintar() {
+    const u = D.usuari;
+    if (!u) return;
+    const hash = location.hash.replace(/^#\/?/, '');
+    const parts = hash.split('/');
+    let ruta = parts[0] === 'crm' ? `crm/${parts[1] || ''}` : parts[0];
+    let param = parts[0] === 'crm' ? parts[2] : parts[1];
+    const permeses = rutesPermeses();
+    if (!permeses.includes(ruta)) {
+      location.replace(`#/${permeses[0]}`);
+      return;
+    }
+    const [t, vista] = RUTES[ruta];
+    titol(t);
+    document.querySelectorAll('#nav a').forEach((a) => {
+      const actiu = a.dataset.ruta === ruta || (ruta === 'crm/empresa' && a.dataset.ruta === 'crm/empreses') || (ruta === 'oferta' && a.dataset.ruta === 'ofertes') || (ruta === 'alumne' && a.dataset.ruta === 'alumnat');
+      a.classList.toggle('activo', actiu);
+      if (actiu) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+    const acc = $('acciones-cabecera');
+    acc.innerHTML = '';
+    (vista.acciones ? vista.acciones() : []).forEach((a) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'boton'; b.textContent = a.texto; b.onclick = a.accion;
+      acc.appendChild(b);
+    });
+    const el = $('vista');
+    const nou = el.cloneNode(false); // evita acumular escoltadors d'esdeveniments
+    el.replaceWith(nou);
+    try { vista(nou, param); } catch (err) { console.error(err); nou.innerHTML = `<p class="error">S'ha produït un error en mostrar aquesta pàgina: ${esc(err.message)}</p>`; }
+    document.body.classList.remove('menu-obert');
+    $('boton-menu').setAttribute('aria-expanded', 'false');
+  }
+
+  function refrescar() {
+    const y = window.scrollY;
+    pintar();
+    window.scrollTo(0, y);
+  }
+
+  function muntarApp() {
+    const u = D.usuari;
+    $('entrada').hidden = true;
+    $('app').hidden = false;
+    $('nav').innerHTML = menuActual().map((g) => `${g.grup ? `<div class="grupo-menu">${esc(g.grup)}</div>` : ''}${g.items.map(([r, t]) => `<a href="#/${r}" data-ruta="${r}">${esc(t)}</a>`).join('')}`).join('');
+    const nomRol = (V.NOMS_ROL || {})[u.rol] || u.rol;
+    $('usuari').innerHTML = `<span class="qui"><strong>${esc(u.nom || u.email)}</strong><small>${esc(nomRol)}${u.pendent ? ' · pendent de validar' : ''}</small></span>
+      <button type="button" class="boton mini secundario" id="b-surt">${D.mode === 'demo' ? "Canvia d'usuari" : 'Surt'}</button>`;
+    $('b-surt').onclick = () => { D.sortir(); location.hash = ''; mostrarEntrada(); };
+    $('origen-dades').innerHTML = `${D.mode === 'demo' ? '<span class="chip chip-aviso"><span aria-hidden="true">!</span>Mode demostració</span>' : ''}<small>${esc(D.origen)}</small>`;
+    pintar();
+  }
+
+  // ---------- Pantalla d'entrada ----------
+  function mostrarEntrada(missatge) {
+    $('app').hidden = true;
+    const el = $('entrada');
+    el.hidden = false;
+    const demo = D.mode === 'demo';
+    const NOMS_ROL = V.NOMS_ROL || {};
+    const DESC = {
+      admin: 'Ho veu i ho gestiona tot: CRM, ofertes, alumnat, seguiment i usuaris.',
+      alumne: "Veu les ofertes del seu cicle, s'hi apunta i segueix l'estat de les candidatures.",
+      empresa: 'Gestiona les seves ofertes i candidats: finalistes, entrevistes i rebuigs.',
+      tutor_empresa: "Consulta el seu alumnat, l'estat de les candidatures i en fa el seguiment.",
+    };
+    el.innerHTML = `
+      <div class="caixa-entrada">
+        <div class="marca gran"><span class="logo" aria-hidden="true">G</span><div><strong>GestITB</strong><small>Coordinació de pràctiques · ${esc((window.CONFIG || {}).NOM_CENTRE || '')}</small></div></div>
+        ${missatge ? `<div class="nota nota-critic">${missatge}</div>` : ''}
+        ${demo ? `
+          <div class="nota nota-aviso"><strong>Mode demostració.</strong> Dades inventades. Tria un perfil per entrar-hi sense contrasenya. Quan es connecti Google, cadascú entrarà amb el seu compte de Gmail.</div>
+          <div class="perfils">${D.usuarisDemo().map((u) => `
+            <button type="button" class="perfil-demo" data-email="${esc(u.email)}">
+              <span class="rol">${esc(NOMS_ROL[u.rol] || u.rol)}</span>
+              <strong>${esc(u.nom)}</strong>
+              <small>${esc(DESC[u.rol] || '')}</small>
+              <small class="tenue">${esc(u.email)}</small>
+            </button>`).join('')}</div>`
+        : `<p>Entra amb el teu compte de Google (Gmail o del centre).</p><div id="boto-google"></div>`}
+        <p class="alta-empresa">Sou una empresa i voleu acollir alumnat en pràctiques? <button type="button" class="enlace-boton" id="b-alta">Doneu-vos d'alta</button></p>
+      </div>`;
+    el.querySelectorAll('[data-email]').forEach((b) => { b.onclick = async () => { await D.entrar(b.dataset.email); location.hash = ''; muntarApp(); }; });
+    $('b-alta').onclick = () => formAltaEmpresa();
+    if (!demo) botoGoogle();
+  }
+
+  function formAltaEmpresa(email) {
+    const demo = D.mode === 'demo';
+    C.formulario({
+      titulo: "Alta d'empresa",
+      intro: demo
+        ? "Mode demostració: escriu un correu inventat. Amb Google connectat, l'alta es fa amb el compte de Google amb què heu entrat."
+        : `L'alta es farà amb el compte <strong>${esc(email || '')}</strong>. Coordinació la validarà i, a partir d'aleshores, podreu publicar ofertes i gestionar candidatures.`,
+      campos: [
+        ...(demo ? [{ clave: '_email', titulo: 'Correu (compte de Google)', tipo: 'email', requerido: true, completo: true }] : []),
+        { clave: 'nom', titulo: "Nom de l'empresa", requerido: true, completo: true },
+        { clave: 'cif', titulo: 'CIF' },
+        { clave: 'sector', titulo: 'Sector', lista: V.sectors ? V.sectors() : [] },
+        { clave: 'contacte', titulo: 'Persona de contacte', requerido: true },
+        { clave: 'telefon', titulo: 'Telèfon', tipo: 'tel' },
+        { clave: 'adreca', titulo: 'Adreça' },
+        { clave: 'poblacio', titulo: 'Població' },
+        { clave: 'web', titulo: 'Web', tipo: 'url' },
+        { clave: 'places', titulo: 'Places que podríeu oferir', tipo: 'number', min: 0 },
+        { clave: 'descripcio', titulo: "Què fa l'empresa?", tipo: 'textarea' },
+      ],
+      textoGuardar: "Sol·licita l'alta",
+      alGuardar: async (v) => {
+        const { _email, ...dades } = v;
+        await D.registrarEmpresa(dades, demo ? _email : email);
+        C.aviso("Alta sol·licitada. Coordinació la revisarà aviat.");
+        location.hash = '';
+        muntarApp();
+      },
+    });
+  }
+
+  // ---------- Inici de sessió amb Google (mode API) ----------
+  function botoGoogle() {
+    const cfg = window.CONFIG || {};
+    const iniciar = () => {
+      google.accounts.id.initialize({
+        client_id: cfg.GOOGLE_CLIENT_ID,
+        callback: async (resp) => {
+          try {
+            const u = await D.entrar(resp.credential);
+            if (u.rol === 'sense_registre') {
+              mostrarEntrada(`El compte <strong>${esc(u.email)}</strong> no està registrat al portal. Si sou una empresa, podeu donar-vos d'alta. Si sou alumne/a o tutor/a, contacteu amb coordinació perquè afegeixi aquest correu.`);
+              $('b-alta').onclick = () => formAltaEmpresa(u.email);
+              return;
+            }
+            muntarApp();
+          } catch (err) { mostrarEntrada(esc(err.message)); }
+        },
+      });
+      google.accounts.id.renderButton($('boto-google'), { theme: 'outline', size: 'large', text: 'signin_with', locale: 'ca' });
+    };
+    if (window.google && google.accounts) return iniciar();
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = iniciar;
+    document.head.appendChild(s);
+  }
+
+  // ---------- Arrencada ----------
+  async function arrencar() {
+    C.activarTips();
+    $('boton-menu').onclick = () => {
+      const obert = document.body.classList.toggle('menu-obert');
+      $('boton-menu').setAttribute('aria-expanded', String(obert));
+    };
+    window.addEventListener('hashchange', pintar);
+    try {
+      const u = await D.iniciar();
+      $('carregant').hidden = true;
+      if (u && u.rol !== 'sense_registre') muntarApp(); else mostrarEntrada();
+    } catch (err) {
+      $('carregant').textContent = `No s'han pogut carregar les dades: ${err.message}`;
+    }
+  }
+
+  return { arrencar, refrescar, titol };
+})();
+
+App.arrencar();

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GestITB · Coordinació de pràctiques</title>
+  <link rel="stylesheet" href="css/estils.css">
+</head>
+<body>
+  <div class="app" id="app" hidden>
+    <aside class="menu" id="menu">
+      <div class="marca">
+        <span class="logo" aria-hidden="true">G</span>
+        <div><strong>GestITB</strong><small>Coordinació de pràctiques</small></div>
+      </div>
+      <nav id="nav" aria-label="Menú principal"></nav>
+      <div class="origen" id="origen-dades"></div>
+    </aside>
+    <main>
+      <header class="barra">
+        <button class="boton-menu" id="boton-menu" aria-label="Obre el menú" aria-expanded="false">☰</button>
+        <h1 id="titol">GestITB</h1>
+        <div class="acciones" id="acciones-cabecera"></div>
+        <div class="usuari" id="usuari"></div>
+      </header>
+      <section id="vista" class="vista" aria-live="polite"></section>
+    </main>
+  </div>
+
+  <div class="entrada" id="entrada" hidden></div>
+  <p class="cargando" id="carregant">Carregant…</p>
+
+  <dialog id="modal"><form method="dialog" id="modal-form"></form></dialog>
+  <div id="aviso" class="aviso" role="status" aria-live="polite"></div>
+  <div id="tip" class="tip" role="tooltip"></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/vendor/xlsx.mini.min.js"></script>
+  <!-- Còpia incrustada de les dades de mostra (només per al mode demostració) -->
+  <script src="js/dades-demo.js"></script>
+  <script src="js/regles.js"></script>
+  <script src="js/utilitats.js"></script>
+  <script src="js/dades.js"></script>
+  <script src="js/components.js"></script>
+  <script src="js/vistes-crm.js"></script>
+  <script src="js/vistes-ofertes.js"></script>
+  <script src="js/vistes-alumnat.js"></script>
+  <script src="js/vistes-panell.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
