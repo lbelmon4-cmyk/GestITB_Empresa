@@ -12,7 +12,7 @@ el portal funciona en **mode demostració** amb dades inventades que surten de
 | Perfil | Com entra | Què pot fer |
 |---|---|---|
 | **Admin** (coordinació) | Compte de Google donat d'alta a la pestanya `Usuaris` | Tot: panell, CRM, ofertes, candidatures, alumnat per cicle, pràctiques, seguiment, usuaris i dades |
-| **Alumne/a** | Compte de Google que consta a la seva fitxa (`Alumnes.email`) | Veure les ofertes del seu cicle i apuntar-s'hi, seguir l'estat de les candidatures (entrevistes, motiu de rebuig), retirar-les, veure la seva pràctica i editar telèfon i CV |
+| **Alumne/a** | Compte de Google que consta a la seva fitxa (`Alumnes.email`) | Veure les ofertes del seu cicle i apuntar-s'hi, seguir l'estat de les candidatures (entrevistes, motiu de rebuig), retirar-les i editar telèfon i CV |
 | **Empresa** | Es dona d'alta des del portal amb el seu compte de Google; queda *Pendent* fins que admin la valida | Publicar i editar ofertes, veure candidats, marcar finalistes, agendar entrevistes, acceptar, rebutjar amb motiu, actualitzar les seves dades i afegir tutors |
 | **Tutor/a d'empresa** | Compte de Google que consta a la seva fitxa (`Tutors.email`, tipus Empresa) | Consultar l'alumnat assignat, actualitzar hores, registrar el seguiment i consultar l'estat de les candidatures a les ofertes de l'empresa |
 

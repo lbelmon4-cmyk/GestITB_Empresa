@@ -10496,6 +10496,45 @@ window.DADES_DEMO = {
 "entrevista_lloc": "",
 "motiu_rebuig": "",
 "data_actualitzacio": "2026-10-25"
+},
+{
+"id": "C0136",
+"oferta_id": "O001",
+"alumne_id": "A013",
+"data": "2026-11-28",
+"estat": "Entrevista",
+"missatge": "M'interessa molt el projecte.",
+"notes_empresa": "Encaixa amb l'equip",
+"entrevista_data": "2026-12-25T09:30",
+"entrevista_lloc": "Oficines de l'empresa",
+"motiu_rebuig": "",
+"data_actualitzacio": "2026-12-02"
+},
+{
+"id": "C0137",
+"oferta_id": "O004",
+"alumne_id": "A013",
+"data": "2026-11-23",
+"estat": "Rebutjada",
+"missatge": "M'interessa molt el projecte.",
+"notes_empresa": "Encaixa amb l'equip",
+"entrevista_data": "",
+"entrevista_lloc": "",
+"motiu_rebuig": "Busquem més experiència en l'àrea.",
+"data_actualitzacio": "2026-11-30"
+},
+{
+"id": "C0138",
+"oferta_id": "O023",
+"alumne_id": "A013",
+"data": "2026-12-06",
+"estat": "Retirada",
+"missatge": "Disponibilitat total d'horari.",
+"notes_empresa": "Entrevista feta",
+"entrevista_data": "",
+"entrevista_lloc": "",
+"motiu_rebuig": "",
+"data_actualitzacio": "2026-12-09"
 }
 ],
 "Usuaris": [

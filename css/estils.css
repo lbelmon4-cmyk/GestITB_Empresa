@@ -100,6 +100,11 @@ main { min-width: 0; }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .9rem; margin-bottom: 1.2rem; }
 .kpi { background: var(--superficie); border: 1px solid var(--vora); border-radius: var(--radi); padding: .9rem 1rem; display: flex; flex-direction: column; gap: .15rem; color: var(--text); box-shadow: var(--ombra); }
 a.kpi:hover { border-color: var(--primari); text-decoration: none; }
+button.kpi { font: inherit; text-align: left; cursor: pointer; }
+.filtres-kpi { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+button.kpi:hover { border-color: var(--primari); }
+button.kpi.actiu { border-color: var(--primari); background: var(--primari-suau); box-shadow: inset 0 0 0 1px var(--primari); }
+button.kpi.actiu span { color: var(--primari); font-weight: 600; }
 .kpi span { font-size: .82rem; color: var(--text-2); }
 .kpi strong { font-size: 1.8rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .kpi small { color: var(--text-2); font-size: .8rem; min-height: 1em; }

@@ -282,33 +282,6 @@ window.Vistes = window.Vistes || {};
   };
 
   // ======================= ALUMNE/A =======================
-  V.laMevaPractica = (el) => {
-    const jo = D.taula('Alumnes')[0];
-    const p = jo && D.practicaActual(jo.id);
-    if (!p || p.estat === 'Cancel·lada') {
-      el.innerHTML = `<p class="intro">Encara no tens cap pràctica assignada.</p><p><a class="boton" href="#/ofertes-alumne">Mira les ofertes per al teu cicle</a> <a class="boton secundario" href="#/les-meves-candidatures">Les meves candidatures</a></p>`;
-      return;
-    }
-    const e = D.perId('Empreses', p.empresa_id) || {};
-    const te = D.perId('Tutors', p.tutor_empresa_id) || {};
-    const tc = D.perId('Tutors', p.tutor_centre_id) || {};
-    const docs = D.taula('Documents').filter((d) => d.practica_id === p.id);
-    el.innerHTML = `
-      <div class="cabecera-ficha"><div><strong>${esc(e.nom || '')}</strong> ${C.chip(p.estat)}</div></div>
-      <div class="rejilla-2">
-        ${C.tarjeta('La meva pràctica', C.ficha([
-          ['Empresa', esc(e.nom)], ['Adreça', esc([e.adreca, e.poblacio].filter(Boolean).join(', '))],
-          ['Dates', `${esc(U.fmtFecha(p.data_inici))} – ${esc(U.fmtFecha(p.data_fi))}`], ['Horari', esc(p.horari)],
-          ['Modalitat', esc(`${p.modalitat} · ${p.presencialitat}`)],
-          ['Hores', C.progreso(U.num(p.hores_fetes), U.num(p.hores_totals), p.estat === 'En curs' ? D.horesPrevistes(p) : undefined)],
-        ]))}
-        ${C.tarjeta('Contactes', C.ficha([
-          ["Tutor/a d'empresa", `${esc(te.nom || '—')}${te.email ? `<br><a href="mailto:${esc(te.email)}">${esc(te.email)}</a>` : ''}`],
-          ['Tutor/a del centre', `${esc(tc.nom || '—')}${tc.email ? `<br><a href="mailto:${esc(tc.email)}">${esc(tc.email)}</a>` : ''}`],
-        ]) + `<h3>Documentació</h3><ul class="docs">${docs.map((d) => `<li>${C.chip(d.estat)} ${esc(d.document)} <small class="tenue">límit ${esc(U.fmtFecha(d.data_limit))}</small></li>`).join('') || '<li class="tenue">Sense documents</li>'}</ul>`)}
-      </div>`;
-  };
-
   V.perfil = (el) => {
     const jo = D.taula('Alumnes')[0];
     if (!jo) { el.innerHTML = '<p>No s\'han trobat les teves dades.</p>'; return; }

@@ -14,7 +14,7 @@ const App = (() => {
       { grup: 'Sistema', items: [['usuaris', 'Usuaris'], ['dades', 'Origen de dades']] },
     ],
     alumne: [
-      { items: [['les-meves-candidatures', 'Les meves candidatures'], ['ofertes-alumne', 'Ofertes per a mi'], ['la-meva-practica', 'La meva pràctica'], ['perfil', 'El meu perfil']] },
+      { items: [['les-meves-candidatures', 'Les meves candidatures'], ['ofertes-alumne', 'Ofertes per a mi'], ['perfil', 'El meu perfil']] },
     ],
     empresa: [
       { items: [['inici', 'Inici'], ['ofertes', 'Les nostres ofertes'], ['candidatures', 'Candidats'], ['alumnat-empresa', 'Alumnat en pràctiques'], ['dades-empresa', "Dades de l'empresa"]] },
@@ -44,7 +44,6 @@ const App = (() => {
     dades: ['Origen de dades', V.dades],
     'les-meves-candidatures': ['Les meves candidatures', V.mevesCandidatures],
     'ofertes-alumne': ['Ofertes per al meu cicle', V.ofertesAlumne],
-    'la-meva-practica': ['La meva pràctica', V.laMevaPractica],
     perfil: ['El meu perfil', V.perfil],
     inici: ['Inici', V.empresaInici],
     'alumnat-empresa': ['Alumnat en pràctiques', V.empresaAlumnat],

@@ -29,14 +29,16 @@ window.Vistes = window.Vistes || {};
   V.formOferta = (o, defectes = {}) => {
     const nova = !o;
     const esAdmin = rol() === 'admin';
-    const empreses = U.ordenar(D.taula('Empreses').filter((e) => e.etapa_crm !== 'Descartada'), 'nom');
+    const empreses = U.ordenar(D.taula('Empreses'), 'nom');
+    const v0 = o || { estat: 'Publicada', places: 1, presencialitat: 'Presencial', ...defectes };
     C.formulario({
       titulo: nova ? 'Nova oferta de pràctiques' : `Edita l'oferta «${o.titol}»`,
       intro: "En publicar-la, l'oferta apareix a l'alumnat dels cicles marcats i se li envia un avís per correu.",
-      valores: o || { estat: 'Publicada', places: 1, presencialitat: 'Presencial', ...defectes },
+      valores: v0,
       campos: [
-        ...(esAdmin ? [{ clave: 'empresa_id', titulo: 'Empresa', tipo: 'select', requerido: true, completo: true,
-          opciones: empreses.map((e) => ({ valor: e.id, texto: `${e.nom}${e.etapa_crm !== 'Col·laboradora' ? ` (${e.etapa_crm})` : ''}` })) }] : []),
+        ...(esAdmin ? [{ clave: '_empresa', titulo: 'Empresa', requerido: true, completo: true, lista: empreses.map((e) => e.nom),
+          defecto: v0.empresa_id ? D.nomEmpresa(v0.empresa_id) : '',
+          ayuda: "Escriu per cercar-la. Si no existeix, es crearà al CRM amb aquest nom." }] : []),
         { clave: 'titol', titulo: "Títol de l'oferta", requerido: true, completo: true },
         { clave: 'cicles', titulo: 'Cicle/s', tipo: 'checks', opciones: D.cicles(), requerido: true },
         { clave: 'descripcio', titulo: "Descripció de l'oferta", tipo: 'textarea', requerido: true, ayuda: 'Tasques, tecnologies, què es valorarà…' },
@@ -51,7 +53,18 @@ window.Vistes = window.Vistes || {};
       ],
       textoGuardar: nova ? 'Desa l\'oferta' : 'Desa',
       alGuardar: async (v) => {
-        const desada = await D.desar('Ofertes', { ...(o || {}), ...v });
+        const { _empresa, ...dades } = v;
+        if (esAdmin) {
+          const nom = String(_empresa || '').trim();
+          let e = empreses.find((x) => U.normaliza(x.nom) === U.normaliza(nom));
+          if (!e) {
+            if (!confirm(`«${nom}» no és al CRM. Vols crear-la com a empresa nova i publicar-hi l'oferta?`)) throw new Error("Tria una empresa de la llista o confirma que la vols crear");
+            e = await D.desar('Empreses', { nom, etapa_crm: 'Interessada', conveni_estat: 'Sense conveni', data_alta: U.iso(U.hoy()), origen: 'Altres', places: dades.places || 1 });
+            C.aviso(`Empresa «${nom}» creada al CRM`);
+          }
+          dades.empresa_id = e.id;
+        }
+        const desada = await D.desar('Ofertes', { ...(o || {}), ...dades });
         if (D.darrerAvis) mostrarAvis(); else C.aviso(nova ? 'Oferta creada' : 'Oferta desada');
         if (nova) location.hash = `#/oferta/${desada.id}`; else App.refrescar();
       },
@@ -282,7 +295,7 @@ window.Vistes = window.Vistes || {};
     if (!jo) { el.innerHTML = '<p>No s\'han trobat les teves dades d\'alumne/a. Contacta amb coordinació.</p>'; return; }
     const practica = D.practicaActual(jo.id);
     el.innerHTML = `
-      ${practica && ['En curs', "Pendent d'inici"].includes(practica.estat) ? `<div class="nota">Ja tens pràctica assignada a <strong>${esc(D.nomEmpresa(practica.empresa_id))}</strong>. <a href="#/la-meva-practica">Veure-la</a></div>` : ''}
+      ${practica && ['En curs', "Pendent d'inici"].includes(practica.estat) ? `<div class="nota">Ja tens pràctica assignada a <strong>${esc(D.nomEmpresa(practica.empresa_id))}</strong>.</div>` : ''}
       <p class="intro">Ofertes per al teu cicle (<strong>${esc(jo.cicle)}</strong>). Quan t'hi apuntis, l'empresa veurà el teu nom, correu, cicle i CV.</p>
       <div class="herramientas">
         <input type="search" id="oq" placeholder="Cerca per empresa, tecnologia, població…" value="${esc(filtreOfertes.q)}" aria-label="Cerca">
@@ -324,10 +337,10 @@ window.Vistes = window.Vistes || {};
     return `<ol class="passos" aria-label="Progrés de la candidatura">${PASSOS.map((p, j) => `<li class="${j < i ? 'fet' : j === i ? 'actual' : ''}">${esc(p)}</li>`).join('')}</ol>`;
   };
 
+  let filtreCand = 'actives';
   V.mevesCandidatures = (el) => {
     const cs = U.ordenar(D.taula('Candidatures'), 'data', -1);
     const obertes = actives(cs);
-    const tancades = cs.filter((c) => !obertes.includes(c));
     const targeta = (c) => {
       const o = D.perId('Ofertes', c.oferta_id) || {};
       return `<article class="candidatura">
@@ -340,16 +353,28 @@ window.Vistes = window.Vistes || {};
         ${!Regles.ESTATS_CANDIDATURA_TANCATS.includes(c.estat) ? `<footer><button type="button" class="boton mini secundario" data-retira="${c.id}">Retira la candidatura</button></footer>` : ''}
       </article>`;
     };
+    const FILTRES = [
+      ['actives', 'Actives', (c) => obertes.includes(c), 'enviades, en revisió, entrevista o finalista'],
+      ['entrevistes', 'Entrevistes', (c) => c.estat === 'Entrevista', 'amb entrevista agendada'],
+      ['finalista', 'Finalista', (c) => c.estat === 'Finalista', ''],
+      ['acceptades', 'Acceptades', (c) => c.estat === 'Acceptada', ''],
+      ['tancades', 'Rebutjades o retirades', (c) => ['Rebutjada', 'Retirada'].includes(c.estat), ''],
+      ['totes', 'Totes', () => true, ''],
+    ];
+    if (!FILTRES.some((f) => f[0] === filtreCand)) filtreCand = 'actives';
+    const [, titolFiltre, prova] = FILTRES.find((f) => f[0] === filtreCand);
+    const visibles = cs.filter(prova);
     el.innerHTML = `
-      <div class="kpis">
-        ${C.kpi('Actives', obertes.length, '', '')}
-        ${C.kpi('Entrevistes', cs.filter((c) => c.estat === 'Entrevista').length, '')}
-        ${C.kpi('Finalista', cs.filter((c) => c.estat === 'Finalista').length, '')}
-        ${C.kpi('Ofertes obertes', D.taula('Ofertes').filter((o) => o.estat === 'Publicada').length, '<a href="#/ofertes-alumne">Veure ofertes</a>')}
+      <div class="kpis filtres-kpi" role="group" aria-label="Filtra les candidatures">
+        ${FILTRES.map(([clau, titol, fn, detall]) => `<button type="button" class="kpi ${clau === filtreCand ? 'actiu' : ''}" aria-pressed="${clau === filtreCand}" data-filtre="${clau}">
+          <span>${esc(titol)}</span><strong>${cs.filter(fn).length}</strong><small>${esc(detall)}</small></button>`).join('')}
       </div>
-      <h2 class="seccio">Candidatures actives</h2>
-      <div class="llista-candidatures">${obertes.map(targeta).join('') || '<p class="tenue">No tens cap candidatura activa. <a href="#/ofertes-alumne">Mira les ofertes per al teu cicle</a>.</p>'}</div>
-      ${tancades.length ? `<h2 class="seccio">Historial</h2><div class="llista-candidatures">${tancades.map(targeta).join('')}</div>` : ''}`;
+      <p class="tenue"><a href="#/ofertes-alumne">Veure les ofertes obertes per al teu cicle (${D.taula('Ofertes').filter((o) => o.estat === 'Publicada').length})</a></p>
+      <h2 class="seccio">${esc(titolFiltre)} (${visibles.length})</h2>
+      <div class="llista-candidatures">${visibles.map(targeta).join('') || (filtreCand === 'actives'
+        ? '<p class="tenue">No tens cap candidatura activa. <a href="#/ofertes-alumne">Mira les ofertes per al teu cicle</a>.</p>'
+        : '<p class="tenue">No tens cap candidatura en aquest estat.</p>')}</div>`;
+    el.querySelectorAll('[data-filtre]').forEach((bt) => { bt.onclick = () => { filtreCand = bt.dataset.filtre; App.refrescar(); }; });
     el.addEventListener('click', async (ev) => {
       const b = ev.target.closest('[data-retira]');
       if (!b || !confirm("Segur que vols retirar aquesta candidatura? L'empresa deixarà de tenir-la en compte.")) return;
