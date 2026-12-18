@@ -29,14 +29,16 @@ window.Vistes = window.Vistes || {};
   V.formOferta = (o, defectes = {}) => {
     const nova = !o;
     const esAdmin = rol() === 'admin';
-    const empreses = U.ordenar(D.taula('Empreses').filter((e) => e.etapa_crm !== 'Descartada'), 'nom');
+    const empreses = U.ordenar(D.taula('Empreses'), 'nom');
+    const v0 = o || { estat: 'Publicada', places: 1, presencialitat: 'Presencial', ...defectes };
     C.formulario({
       titulo: nova ? 'Nova oferta de pràctiques' : `Edita l'oferta «${o.titol}»`,
       intro: "En publicar-la, l'oferta apareix a l'alumnat dels cicles marcats i se li envia un avís per correu.",
-      valores: o || { estat: 'Publicada', places: 1, presencialitat: 'Presencial', ...defectes },
+      valores: v0,
       campos: [
-        ...(esAdmin ? [{ clave: 'empresa_id', titulo: 'Empresa', tipo: 'select', requerido: true, completo: true,
-          opciones: empreses.map((e) => ({ valor: e.id, texto: `${e.nom}${e.etapa_crm !== 'Col·laboradora' ? ` (${e.etapa_crm})` : ''}` })) }] : []),
+        ...(esAdmin ? [{ clave: '_empresa', titulo: 'Empresa', requerido: true, completo: true, lista: empreses.map((e) => e.nom),
+          defecto: v0.empresa_id ? D.nomEmpresa(v0.empresa_id) : '',
+          ayuda: "Escriu per cercar-la. Si no existeix, es crearà al CRM amb aquest nom." }] : []),
         { clave: 'titol', titulo: "Títol de l'oferta", requerido: true, completo: true },
         { clave: 'cicles', titulo: 'Cicle/s', tipo: 'checks', opciones: D.cicles(), requerido: true },
         { clave: 'descripcio', titulo: "Descripció de l'oferta", tipo: 'textarea', requerido: true, ayuda: 'Tasques, tecnologies, què es valorarà…' },
@@ -51,7 +53,18 @@ window.Vistes = window.Vistes || {};
       ],
       textoGuardar: nova ? 'Desa l\'oferta' : 'Desa',
       alGuardar: async (v) => {
-        const desada = await D.desar('Ofertes', { ...(o || {}), ...v });
+        const { _empresa, ...dades } = v;
+        if (esAdmin) {
+          const nom = String(_empresa || '').trim();
+          let e = empreses.find((x) => U.normaliza(x.nom) === U.normaliza(nom));
+          if (!e) {
+            if (!confirm(`«${nom}» no és al CRM. Vols crear-la com a empresa nova i publicar-hi l'oferta?`)) throw new Error("Tria una empresa de la llista o confirma que la vols crear");
+            e = await D.desar('Empreses', { nom, etapa_crm: 'Interessada', conveni_estat: 'Sense conveni', data_alta: U.iso(U.hoy()), origen: 'Altres', places: dades.places || 1 });
+            C.aviso(`Empresa «${nom}» creada al CRM`);
+          }
+          dades.empresa_id = e.id;
+        }
+        const desada = await D.desar('Ofertes', { ...(o || {}), ...dades });
         if (D.darrerAvis) mostrarAvis(); else C.aviso(nova ? 'Oferta creada' : 'Oferta desada');
         if (nova) location.hash = `#/oferta/${desada.id}`; else App.refrescar();
       },
