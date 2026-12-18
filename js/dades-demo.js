@@ -10545,7 +10545,8 @@ window.DADES_DEMO = {
 "nom": "Coordinació de pràctiques",
 "id": "U001",
 "estat": "Actiu",
-"data_alta": "2026-12-18"
+"data_alta": "2026-12-18",
+"contrasenya": "s1$68306151e724c4e5$374b284d4beccba32e72b59c47fde686fe147a68b0c64242c82d6bfddaf158ea"
 },
 {
 "email": "alumne.demo@example.com",
@@ -10554,7 +10555,8 @@ window.DADES_DEMO = {
 "nom": "Berta Costa Sala",
 "id": "U002",
 "estat": "Actiu",
-"data_alta": "2026-12-18"
+"data_alta": "2026-12-18",
+"contrasenya": "s1$dc9ee58f894006d5$dc0ae699d05f039f08879c422ae73317650d2360c3bf19aba3f99090f6615fe1"
 },
 {
 "email": "empresa.demo@example.com",
@@ -10563,7 +10565,8 @@ window.DADES_DEMO = {
 "nom": "Nexum Software SL",
 "id": "U003",
 "estat": "Actiu",
-"data_alta": "2026-12-18"
+"data_alta": "2026-12-18",
+"contrasenya": "s1$633a9ef57b6f4713$3bcd9c22e1ff3d4cc965261f323950709422466653f6cf7504c63b8e2df0ed85"
 },
 {
 "email": "tutor.empresa.demo@example.com",
@@ -10572,7 +10575,8 @@ window.DADES_DEMO = {
 "nom": "Laia Bosch",
 "id": "U004",
 "estat": "Actiu",
-"data_alta": "2026-12-18"
+"data_alta": "2026-12-18",
+"contrasenya": "s1$6bfa8f71374baca1$fe5ad807ebac949c22ddd5d73c2abe2f1f00cd707814d521447d3b4bc4c9605d"
 }
 ],
 "Cicles": [

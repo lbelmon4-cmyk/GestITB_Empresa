@@ -6,6 +6,7 @@ mateixes dades perquè el portal funcioni encara que s'obri sense servidor web.
 
 Ús:  python3 scripts/generar_dades.py
 """
+import hashlib
 import json
 import random
 from datetime import date, timedelta
@@ -17,6 +18,7 @@ from openpyxl.styles import Font, PatternFill
 random.seed(2026)
 ARREL = Path(__file__).resolve().parent.parent
 AVUI = date(2026, 12, 18)
+CONTRASENYA_DEMO = "demo1234"  # contrasenya dels usuaris de prova
 
 NOMS = ["Laia", "Marc", "Júlia", "Pol", "Martina", "Arnau", "Paula", "Biel", "Ona", "Jan",
         "Lucía", "Hugo", "Carla", "Àlex", "Noa", "Pau", "Aina", "Nil", "Sara", "Eric",
@@ -383,7 +385,9 @@ def main():
         {"email": "tutor.empresa.demo@example.com", "rol": "tutor_empresa", "ref_id": tutor_demo["id"], "nom": tutor_demo["nom"]},
     ]
     for k, u in enumerate(usuaris, 1):
-        u.update({"id": f"U{k:03d}", "estat": "Actiu", "data_alta": iso(AVUI)})
+        sal = hashlib.sha256(f"gestitb-{u['email']}".encode()).hexdigest()[:16]
+        hash_ = hashlib.sha256(f"{sal}:{CONTRASENYA_DEMO}".encode()).hexdigest()
+        u.update({"id": f"U{k:03d}", "estat": "Actiu", "data_alta": iso(AVUI), "contrasenya": f"s1${sal}${hash_}"})
 
     cicles = [{"codi": c, "nom": n, "sectors_afins": "; ".join(s)} for c, (n, s) in CICLES.items()]
 

@@ -2,7 +2,8 @@
  * GestITB · Portal de pràctiques — servidor a Google Apps Script.
  *
  * Funciona com a API JSON per al portal web:
- *  1. Rep l'ID token d'"Inicia la sessió amb Google" i el verifica amb Google.
+ *  1. Identifica qui entra: amb usuari i contrasenya (pestanya Usuaris, columna «contrasenya»)
+ *     o amb l'ID token d'"Inicia la sessió amb Google", que verifica amb Google.
  *  2. Identifica el perfil de l'usuari (Regles.resoldreUsuari).
  *  3. Retorna NOMÉS les dades que aquest perfil pot veure i valida cada canvi (Regles.gs).
  *
@@ -13,14 +14,45 @@
  *
  * Desplegament: Implementa > Implementació nova > Aplicació web
  *   Executa com a: Jo · Qui hi té accés: Qualsevol usuari
- * (L'accés real el controla aquest codi: sense un inici de sessió de Google vàlid no es retorna res.)
+ * (L'accés real el controla aquest codi: sense un inici de sessió vàlid no es retorna res.)
+ *
+ * Contrasenyes: un admin les assigna des del portal (Usuaris > fitxa) i cadascú pot canviar la seva.
+ * Mai es desen en clar: «s1$sal$sha256(sal:contrasenya)». Després de 5 intents fallits seguits
+ * el compte queda aturat 15 minuts.
  */
 
 function doPost(e) {
   try {
     var cos = JSON.parse(e.postData.contents || '{}');
-    var email = verificarToken_(cos.token);
     var accio = cos.accio;
+    if (accio === 'entrar') return json_({ token: entrarAmbContrasenya_(cos.email, cos.contrasenya) });
+    if (accio === 'registrarEmpresa' && !cos.token) { // alta amb usuari i contrasenya (sense compte de Google)
+      return ambBloqueig_(function () {
+        var nouEmail = String(cos.email || '').trim().toLowerCase();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(nouEmail)) throw new Error('Escriu un correu electrònic vàlid');
+        if (String(cos.contrasenya || '').length < Regles.LONGITUD_MIN_CONTRASENYA) throw new Error('La contrasenya ha de tenir com a mínim ' + Regles.LONGITUD_MIN_CONTRASENYA + ' caràcters');
+        var tot = llegirTot_();
+        var r = Regles.registrarEmpresa(tot, nouEmail, cos.dades || {});
+        var sal = Utilities.getUuid().replace(/-/g, '').slice(0, 16);
+        r.usuari.contrasenya = Regles.formatContrasenya(sal, sha256Hex_(Regles.textHash(sal, cos.contrasenya)));
+        escriureFila_('Empreses', r.empresa);
+        escriureFila_('Usuaris', r.usuari);
+        return { ok: true };
+      });
+    }
+    var email = verificarToken_(cos.token);
+
+    if (accio === 'canviarContrasenya') {
+      return ambBloqueig_(function () {
+        var tot = llegirTot_();
+        var usuari = Regles.resoldreUsuari(tot, email);
+        var fila = Regles.autoritzarContrasenya(tot, usuari, cos.id, cos.contrasenya);
+        var sal = Utilities.getUuid().replace(/-/g, '').slice(0, 16);
+        fila.contrasenya = Regles.formatContrasenya(sal, sha256Hex_(Regles.textHash(sal, cos.contrasenya)));
+        escriureFila_('Usuaris', fila);
+        return { ok: true };
+      });
+    }
 
     if (accio === 'registrarEmpresa') {
       return ambBloqueig_(function () {
@@ -51,7 +83,9 @@ function doPost(e) {
           fila.notificada = Regles.avuiIso();
         }
         escriureFila_(cos.taula, fila);
-        return { fila: fila, avisats: avisats };
+        var resposta = JSON.parse(JSON.stringify(fila));
+        delete resposta.contrasenya; // el hash no surt mai del servidor
+        return { fila: resposta, avisats: avisats };
       });
     }
 
@@ -91,10 +125,43 @@ function ambBloqueig_(fn) {
   }
 }
 
-/** Verifica l'ID token de Google i retorna el correu. */
-function verificarToken_(token) {
-  if (!token) { var e0 = new Error('Inicia la sessió amb el teu compte de Google'); e0.sessio = true; throw e0; }
+function sha256Hex_(txt) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, txt, Utilities.Charset.UTF_8)
+    .map(function (b) { return ('0' + (b & 0xff).toString(16)).slice(-2); }).join('');
+}
+
+var DURADA_SESSIO_ = 21600; // 6 hores (màxim de CacheService)
+var MAX_INTENTS_ = 5;
+
+/** Comprova usuari i contrasenya i retorna un token de sessió («S.» + aleatori). */
+function entrarAmbContrasenya_(email, contrasenya) {
+  email = String(email || '').trim().toLowerCase();
   var cache = CacheService.getScriptCache();
+  var clauIntents = 'int_' + Utilities.base64EncodeWebSafe(email);
+  var intents = Number(cache.get(clauIntents) || 0);
+  if (intents >= MAX_INTENTS_) throw new Error("Massa intents fallits. Torna-ho a provar d'aquí a 15 minuts.");
+  var c = Regles.usuariAmbContrasenya(llegirTot_(), email);
+  if (!c || sha256Hex_(Regles.textHash(c.sal, contrasenya)) !== c.hash) {
+    cache.put(clauIntents, String(intents + 1), 900);
+    Utilities.sleep(500);
+    throw new Error('Usuari o contrasenya incorrectes');
+  }
+  if (c.registre.estat === 'Bloquejat') throw new Error('El teu compte està bloquejat. Contacta amb coordinació.');
+  cache.remove(clauIntents);
+  var token = 'S.' + Utilities.getUuid() + Utilities.getUuid();
+  cache.put('ses_' + token, email, DURADA_SESSIO_);
+  return token;
+}
+
+/** Verifica el token (de sessió amb contrasenya o ID token de Google) i retorna el correu. */
+function verificarToken_(token) {
+  if (!token) { var e0 = new Error('Inicia la sessió'); e0.sessio = true; throw e0; }
+  var cache = CacheService.getScriptCache();
+  if (String(token).indexOf('S.') === 0) {
+    var deSessio = cache.get('ses_' + token);
+    if (!deSessio) { var e3 = new Error('La sessió ha caducat. Torna a iniciar la sessió.'); e3.sessio = true; throw e3; }
+    return deSessio;
+  }
   var clau = 'tok_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token));
   var enCache = cache.get(clau);
   if (enCache) return enCache;

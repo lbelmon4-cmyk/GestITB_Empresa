@@ -11,7 +11,8 @@
 const D = (() => {
   const CFG = window.CONFIG || {};
   const mode = CFG.API_URL ? 'api' : 'demo';
-  const CLAU_DADES = 'gestitb-demo-dades-v1';
+  const CLAU_DADES = 'gestitb-demo-dades-v2'; // v2: els usuaris tenen contrasenya
+  try { localStorage.removeItem('gestitb-demo-dades-v1'); } catch (e) { /* res */ }
   const CLAU_SESSIO = mode === 'demo' ? 'gestitb-demo-sessio' : 'gestitb-token';
 
   let tot = null; // (només demo) totes les taules
@@ -137,7 +138,7 @@ const D = (() => {
     return usuari;
   }
 
-  /** Demo: entra amb el correu d'un usuari de prova. API: rep l'ID token de Google. */
+  /** Demo: entra amb el correu d'un usuari de prova. API: rep un token (ID token de Google o de sessió). */
   async function entrar(credencial) {
     if (mode === 'demo') {
       localStorage.setItem(CLAU_SESSIO, credencial);
@@ -147,6 +148,48 @@ const D = (() => {
     }
     sessionStorage.setItem(CLAU_SESSIO, credencial);
     return recarregar();
+  }
+
+  // ---------- Contrasenyes ----------
+  async function sha256Hex(txt) {
+    if (!(window.crypto && crypto.subtle)) throw new Error('Aquest navegador no permet comprovar contrasenyes (cal obrir el portal amb https)');
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt));
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  async function hashContrasenya(nova) {
+    const sal = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    return Regles.formatContrasenya(sal, await sha256Hex(Regles.textHash(sal, nova)));
+  }
+  const ERROR_CREDENCIALS = 'Usuari o contrasenya incorrectes';
+
+  /** Entra amb correu i contrasenya (pestanya Usuaris). */
+  async function entrarAmbContrasenya(email, contrasenya) {
+    email = String(email || '').trim().toLowerCase();
+    if (!email || !contrasenya) throw new Error("Escriu l'usuari i la contrasenya");
+    if (mode === 'demo') {
+      const c = Regles.usuariAmbContrasenya(tot, email);
+      if (!c || await sha256Hex(Regles.textHash(c.sal, contrasenya)) !== c.hash) throw new Error(ERROR_CREDENCIALS);
+      const u = await entrar(email);
+      if (u.rol === 'bloquejat') { sortir(); throw new Error('El teu compte està bloquejat. Contacta amb coordinació.'); }
+      return u;
+    }
+    const r = await api('entrar', { email, contrasenya });
+    return entrar(r.token);
+  }
+
+  /** Canvia (o assigna, si ets admin) la contrasenya d'un registre d'Usuaris. */
+  async function canviarContrasenya(usuariId, nova) {
+    if (mode === 'demo') {
+      const reg = Regles.autoritzarContrasenya(tot, usuari, usuariId, nova);
+      reg.contrasenya = await hashContrasenya(nova);
+      const i = tot.Usuaris.findIndex((f) => f.id === reg.id);
+      tot.Usuaris[i] = reg;
+      persistir();
+      recalcular();
+      return;
+    }
+    await api('canviarContrasenya', { id: usuariId, contrasenya: nova });
+    await recarregar();
   }
 
   function sortir() {
@@ -192,12 +235,21 @@ const D = (() => {
   }
 
   /** Alta d'empresa des del portal (queda pendent de validació). */
-  async function registrarEmpresa(dades, email) {
+  async function registrarEmpresa(dades, email, contrasenya) {
+    if (contrasenya !== undefined && String(contrasenya).length < Regles.LONGITUD_MIN_CONTRASENYA) {
+      throw new Error(`La contrasenya ha de tenir com a mínim ${Regles.LONGITUD_MIN_CONTRASENYA} caràcters`);
+    }
     if (mode === 'demo') {
+      email = String(email || '').trim().toLowerCase();
       const r = Regles.registrarEmpresa(tot, email, dades);
+      if (contrasenya) r.usuari.contrasenya = await hashContrasenya(contrasenya);
       tot.Empreses.push(r.empresa); tot.Usuaris.push(r.usuari);
       persistir();
       return entrar(email);
+    }
+    if (contrasenya) { // alta amb usuari i contrasenya (sense compte de Google)
+      await api('registrarEmpresa', { dades, email, contrasenya });
+      return entrarAmbContrasenya(email, contrasenya);
     }
     await api('registrarEmpresa', { dades });
     return recarregar();
@@ -269,7 +321,7 @@ const D = (() => {
   return {
     get mode() { return mode; }, get usuari() { return usuari; }, get origen() { return origen; }, get darrerAvis() { return darrerAvis; },
     ESTATS_ALUMNE, ETAPES_CRM, CICLES, cicles,
-    iniciar, recarregar, entrar, sortir, desar, esborrar, registrarEmpresa, importarXlsx, exportarXlsx, restablirDemo, usuarisDemo,
+    iniciar, recarregar, entrar, entrarAmbContrasenya, canviarContrasenya, sortir, desar, esborrar, registrarEmpresa, importarXlsx, exportarXlsx, restablirDemo, usuarisDemo,
     taula, perId, nomAlumne, nomAlumneId, nomTutor, nomEmpresa, practiquesAlumne, practiquesEmpresa, practicaActual, estatAlumne,
     placesOcupades, darrerSeguiment, darreraInteraccio, horesPrevistes, tutorsCentre, candidaturesOferta,
   };
