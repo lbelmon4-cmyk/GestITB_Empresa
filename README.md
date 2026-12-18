@@ -7,14 +7,22 @@ Les dades viuen en un **Full de càlcul de Google** (una pestanya per taula). Me
 el portal funciona en **mode demostració** amb dades inventades que surten de
 [`data/GestITB_Practiques.xlsx`](data/GestITB_Practiques.xlsx).
 
+## Inici de sessió
+
+La pàgina d'inici és un formulari d'**usuari (correu) i contrasenya**. Les contrasenyes es desen a la columna
+`contrasenya` de la pestanya `Usuaris`, mai en clar (`s1$sal$sha256`), i el servidor no les envia mai al navegador.
+Admin les assigna a la fitxa de cada usuari (*Usuaris*) i cadascú pot canviar la seva amb el botó *Contrasenya*
+de la capçalera. Després de 5 intents fallits seguits, el compte queda aturat 15 minuts.
+Si es configura Google (vegeu més avall), sota el formulari també apareix «Inicia la sessió amb Google».
+
 ## Perfils
 
 | Perfil | Com entra | Què pot fer |
 |---|---|---|
-| **Admin** (coordinació) | Compte de Google donat d'alta a la pestanya `Usuaris` | Tot: panell, CRM, ofertes, candidatures, alumnat per cicle, pràctiques, seguiment, usuaris i dades |
-| **Alumne/a** | Compte de Google que consta a la seva fitxa (`Alumnes.email`) | Veure les ofertes del seu cicle i apuntar-s'hi, seguir l'estat de les candidatures (entrevistes, motiu de rebuig), retirar-les i editar telèfon i CV |
-| **Empresa** | Es dona d'alta des del portal amb el seu compte de Google; queda *Pendent* fins que admin la valida | Publicar i editar ofertes, veure candidats, marcar finalistes, agendar entrevistes, acceptar, rebutjar amb motiu, actualitzar les seves dades i afegir tutors |
-| **Tutor/a d'empresa** | Compte de Google que consta a la seva fitxa (`Tutors.email`, tipus Empresa) | Consultar l'alumnat assignat, actualitzar hores, registrar el seguiment i consultar l'estat de les candidatures a les ofertes de l'empresa |
+| **Admin** (coordinació) | Usuari i contrasenya de la pestanya `Usuaris` (o Google) | Tot: panell, CRM, ofertes, candidatures, alumnat per cicle, pràctiques, seguiment, usuaris i dades |
+| **Alumne/a** | Usuari i contrasenya si és a `Usuaris`; amb Google, el correu de la seva fitxa (`Alumnes.email`) | Veure les ofertes del seu cicle i apuntar-s'hi, seguir l'estat de les candidatures (entrevistes, motiu de rebuig), retirar-les i editar telèfon i CV |
+| **Empresa** | Es dona d'alta des del portal triant correu i contrasenya (o amb Google); queda *Pendent* fins que admin la valida | Publicar i editar ofertes, veure candidats, marcar finalistes, agendar entrevistes, acceptar, rebutjar amb motiu, actualitzar les seves dades i afegir tutors |
+| **Tutor/a d'empresa** | Usuari i contrasenya si és a `Usuaris`; amb Google, el correu de la seva fitxa (`Tutors.email`, tipus Empresa) | Consultar l'alumnat assignat, actualitzar hores, registrar el seguiment i consultar l'estat de les candidatures a les ofertes de l'empresa |
 
 ## Funcionalitats
 
@@ -34,11 +42,11 @@ python3 -m http.server 8000
 ```
 
 També funciona obrint `index.html` directament (llavors fa servir la còpia incrustada `js/dades-demo.js`).
-A la pantalla d'entrada tria un dels quatre usuaris de prova. Els canvis es desen només en aquest navegador
+A la pantalla d'entrada escriu un dels quatre usuaris de prova amb la contrasenya `demo1234` (o obre *Usuaris de prova* i clica'n un per omplir el formulari). Els canvis es desen només en aquest navegador
 (*Origen de dades › Torna a les dades de mostra* els esborra).
 
 Usuaris de prova (pestanya `Usuaris`): `admin.demo@example.com`, `alumne.demo@example.com`,
-`empresa.demo@example.com` i `tutor.empresa.demo@example.com`. Canvia'ls per comptes reals quan connectis Google.
+`empresa.demo@example.com` i `tutor.empresa.demo@example.com`. Contrasenya de tots: `demo1234`. Canvia'ls per comptes reals quan connectis el full.
 
 ## Estructura
 
@@ -60,15 +68,15 @@ scripts/construir.py     Copia js/regles.js a apps-script/Regles.gs
 ## Connectar-ho al Full de càlcul de Google
 
 1. **Full de càlcul.** Puja `data/GestITB_Practiques.xlsx` a Drive, obre'l amb Fulls de càlcul de Google i desa'l com a Full de Google (Fitxer › Desa com a Full de càlcul de Google). Esborra les dades inventades que no vulguis, però **mantén les pestanyes i la primera fila** (noms de columna).
-2. **Admins.** A la pestanya `Usuaris`, posa el teu compte de Google amb rol `admin` i estat `Actiu`.
+2. **Admins.** A la pestanya `Usuaris`, posa el teu correu amb rol `admin` i estat `Actiu`. Per entrar amb contrasenya, copia-hi la columna `contrasenya` d'un usuari de prova (serà `demo1234`) i canvia-la des del portal en entrar.
 3. **Apps Script.** Al full: Extensions › Apps Script. Crea els fitxers `Codi.gs` i `Regles.gs` amb el contingut de la carpeta `apps-script/` (abans executa `python3 scripts/construir.py`). A Configuració del projecte activa «Mostra el fitxer de manifest» i enganxa `appsscript.json`.
-4. **Inici de sessió amb Google.** A [Google Cloud Console](https://console.cloud.google.com/apis/credentials) crea un *ID de client OAuth* de tipus «Aplicació web» i afegeix a *Orígens de JavaScript autoritzats* l'adreça on publicaràs el portal (i `http://localhost:8000` per provar-ho).
+4. **Inici de sessió amb Google (opcional).** Si només voleu usuari i contrasenya, salta't aquest pas i deixa `GOOGLE_CLIENT_ID` buit. Si no, a [Google Cloud Console](https://console.cloud.google.com/apis/credentials) crea un *ID de client OAuth* de tipus «Aplicació web» i afegeix a *Orígens de JavaScript autoritzats* l'adreça on publicaràs el portal (i `http://localhost:8000` per provar-ho).
 5. **Propietats de l'script** (Configuració del projecte): `GOOGLE_CLIENT_ID` = l'ID del pas anterior; `URL_PORTAL` = l'adreça del portal (surt als correus).
 6. **Implementa** › Implementació nova › Aplicació web. *Executa com a:* Jo. *Qui hi té accés:* Qualsevol usuari. Autoritza els permisos (full, correu i connexions externes) i copia l'URL.
 7. **`js/config.js`**: posa l'URL a `API_URL` i l'ID de client a `GOOGLE_CLIENT_ID`.
 8. **Publica el portal** en un allotjament estàtic (Netlify, Cloudflare Pages, Firebase Hosting o GitHub Pages; amb un repositori privat, GitHub Pages necessita un pla de pagament).
 
-A partir d'aquí cadascú entra amb el seu compte de Gmail o del centre. L'alumnat i els tutors d'empresa es
+A partir d'aquí cadascú entra amb el seu usuari i contrasenya (o amb Google, si està configurat). Amb Google, l'alumnat i els tutors d'empresa es
 reconeixen pel correu de la seva fitxa; les empreses es donen d'alta des del portal i admin les valida a *Usuaris*.
 
 **Correus de noves ofertes.** S'envien des del compte que ha implementat l'script, en còpia oculta i en grups de 50.

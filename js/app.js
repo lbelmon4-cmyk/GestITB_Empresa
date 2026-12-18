@@ -113,10 +113,30 @@ const App = (() => {
     $('nav').innerHTML = menuActual().map((g) => `${g.grup ? `<div class="grupo-menu">${esc(g.grup)}</div>` : ''}${g.items.map(([r, t]) => `<a href="#/${r}" data-ruta="${r}">${esc(t)}</a>`).join('')}`).join('');
     const nomRol = (V.NOMS_ROL || {})[u.rol] || u.rol;
     $('usuari').innerHTML = `<span class="qui"><strong>${esc(u.nom || u.email)}</strong><small>${esc(nomRol)}${u.pendent ? ' · pendent de validar' : ''}</small></span>
-      <button type="button" class="boton mini secundario" id="b-surt">${D.mode === 'demo' ? "Canvia d'usuari" : 'Surt'}</button>`;
+      ${u.usuari_id ? '<button type="button" class="boton mini secundario" id="b-contrasenya">Contrasenya</button>' : ''}
+      <button type="button" class="boton mini secundario" id="b-surt">Surt</button>`;
     $('b-surt').onclick = () => { D.sortir(); location.hash = ''; mostrarEntrada(); };
+    if (u.usuari_id) $('b-contrasenya').onclick = () => formContrasenya();
     $('origen-dades').innerHTML = `${D.mode === 'demo' ? '<span class="chip chip-aviso"><span aria-hidden="true">!</span>Mode demostració</span>' : ''}<small>${esc(D.origen)}</small>`;
     pintar();
+  }
+
+  function formContrasenya() {
+    const min = Regles.LONGITUD_MIN_CONTRASENYA;
+    C.formulario({
+      titulo: 'Canvia la contrasenya',
+      intro: `Per entrar amb el correu <strong>${esc(D.usuari.email)}</strong>. Mínim ${min} caràcters.`,
+      campos: [
+        { clave: 'nova', titulo: 'Contrasenya nova', tipo: 'password', requerido: true, completo: true },
+        { clave: 'repeteix', titulo: 'Repeteix-la', tipo: 'password', requerido: true, completo: true },
+      ],
+      textoGuardar: 'Canvia-la',
+      alGuardar: async (v) => {
+        if (v.nova !== v.repeteix) throw new Error('Les dues contrasenyes no coincideixen');
+        await D.canviarContrasenya(D.usuari.usuari_id, v.nova);
+        C.aviso('Contrasenya canviada');
+      },
+    });
   }
 
   // ---------- Pantalla d'entrada ----------
@@ -132,36 +152,76 @@ const App = (() => {
       empresa: 'Gestiona les seves ofertes i candidats: finalistes, entrevistes i rebuigs.',
       tutor_empresa: "Consulta el seu alumnat, l'estat de les candidatures i en fa el seguiment.",
     };
+    const ambGoogle = !demo && (window.CONFIG || {}).GOOGLE_CLIENT_ID;
     el.innerHTML = `
       <div class="caixa-entrada">
         <div class="marca gran"><span class="logo" aria-hidden="true">G</span><div><strong>GestITB</strong><small>Coordinació de pràctiques · ${esc((window.CONFIG || {}).NOM_CENTRE || '')}</small></div></div>
-        ${missatge ? `<div class="nota nota-critic">${missatge}</div>` : ''}
+        <h1 class="titol-entrada">Inicia la sessió</h1>
+        <div id="error-entrada" role="alert">${missatge ? `<div class="nota nota-critic">${missatge}</div>` : ''}</div>
+        <form id="form-entrada" class="form-entrada" novalidate>
+          <label class="campo" for="entrada-usuari"><span>Usuari (correu electrònic)</span>
+            <input id="entrada-usuari" name="usuari" type="email" autocomplete="username" required autofocus></label>
+          <label class="campo" for="entrada-contrasenya"><span>Contrasenya</span>
+            <span class="amb-boto"><input id="entrada-contrasenya" name="contrasenya" type="password" autocomplete="current-password" required>
+            <button type="button" class="enlace-boton" id="b-mostra" aria-pressed="false">Mostra</button></span></label>
+          <button type="submit" class="boton" id="b-entra">Entra</button>
+        </form>
+        ${ambGoogle ? '<div class="separador-entrada"><span>o bé</span></div><div id="boto-google"></div>' : ''}
         ${demo ? `
-          <div class="nota nota-aviso"><strong>Mode demostració.</strong> Dades inventades. Tria un perfil per entrar-hi sense contrasenya. Quan es connecti Google, cadascú entrarà amb el seu compte de Gmail.</div>
-          <div class="perfils">${D.usuarisDemo().map((u) => `
-            <button type="button" class="perfil-demo" data-email="${esc(u.email)}">
-              <span class="rol">${esc(NOMS_ROL[u.rol] || u.rol)}</span>
-              <strong>${esc(u.nom)}</strong>
-              <small>${esc(DESC[u.rol] || '')}</small>
-              <small class="tenue">${esc(u.email)}</small>
-            </button>`).join('')}</div>`
-        : `<p>Entra amb el teu compte de Google (Gmail o del centre).</p><div id="boto-google"></div>`}
+          <details class="usuaris-prova">
+            <summary>Usuaris de prova (mode demostració)</summary>
+            <p class="tenue">Dades inventades. Tots tenen la contrasenya <code>demo1234</code>. Clica'n un per omplir el formulari.</p>
+            <div class="perfils">${D.usuarisDemo().map((u) => `
+              <button type="button" class="perfil-demo" data-email="${esc(u.email)}">
+                <span class="rol">${esc(NOMS_ROL[u.rol] || u.rol)}</span>
+                <strong>${esc(u.nom)}</strong>
+                <small>${esc(DESC[u.rol] || '')}</small>
+                <small class="tenue">${esc(u.email)}</small>
+              </button>`).join('')}</div>
+          </details>` : ''}
         <p class="alta-empresa">Sou una empresa i voleu acollir alumnat en pràctiques? <button type="button" class="enlace-boton" id="b-alta">Doneu-vos d'alta</button></p>
       </div>`;
-    el.querySelectorAll('[data-email]').forEach((b) => { b.onclick = async () => { await D.entrar(b.dataset.email); location.hash = ''; muntarApp(); }; });
+    const form = $('form-entrada');
+    const pass = $('entrada-contrasenya');
+    $('b-mostra').onclick = (ev) => {
+      const visible = pass.type === 'password';
+      pass.type = visible ? 'text' : 'password';
+      ev.target.textContent = visible ? 'Amaga' : 'Mostra';
+      ev.target.setAttribute('aria-pressed', String(visible));
+    };
+    form.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const boto = $('b-entra');
+      boto.disabled = true; boto.textContent = 'Entrant…';
+      try {
+        await D.entrarAmbContrasenya(form.usuari.value, pass.value);
+        location.hash = '';
+        muntarApp();
+      } catch (err) {
+        $('error-entrada').innerHTML = `<div class="nota nota-critic">${esc(err.message)}</div>`;
+        pass.value = ''; pass.focus();
+        boto.disabled = false; boto.textContent = 'Entra';
+      }
+    };
+    el.querySelectorAll('[data-email]').forEach((b) => {
+      b.onclick = () => { form.usuari.value = b.dataset.email; pass.value = 'demo1234'; $('error-entrada').innerHTML = ''; $('b-entra').focus(); };
+    });
     $('b-alta').onclick = () => formAltaEmpresa();
-    if (!demo) botoGoogle();
+    if (ambGoogle) botoGoogle();
   }
 
   function formAltaEmpresa(email) {
     const demo = D.mode === 'demo';
     C.formulario({
       titulo: "Alta d'empresa",
-      intro: demo
-        ? "Mode demostració: escriu un correu inventat. Amb Google connectat, l'alta es fa amb el compte de Google amb què heu entrat."
-        : `L'alta es farà amb el compte <strong>${esc(email || '')}</strong>. Coordinació la validarà i, a partir d'aleshores, podreu publicar ofertes i gestionar candidatures.`,
+      intro: email
+        ? `L'alta es farà amb el compte <strong>${esc(email)}</strong>. Coordinació la validarà i, a partir d'aleshores, podreu publicar ofertes i gestionar candidatures.`
+        : `Tria el correu i la contrasenya amb què entrareu al portal. Coordinació validarà l'alta i, a partir d'aleshores, podreu publicar ofertes i gestionar candidatures.${demo ? ' (Mode demostració: podeu fer servir un correu inventat.)' : ''}`,
       campos: [
-        ...(demo ? [{ clave: '_email', titulo: 'Correu (compte de Google)', tipo: 'email', requerido: true, completo: true }] : []),
+        ...(email ? [] : [
+          { clave: '_email', titulo: 'Correu (serà el vostre usuari)', tipo: 'email', requerido: true },
+          { clave: '_contrasenya', titulo: `Contrasenya (mínim ${Regles.LONGITUD_MIN_CONTRASENYA} caràcters)`, tipo: 'password', requerido: true },
+        ]),
         { clave: 'nom', titulo: "Nom de l'empresa", requerido: true, completo: true },
         { clave: 'cif', titulo: 'CIF' },
         { clave: 'sector', titulo: 'Sector', lista: V.sectors ? V.sectors() : [] },
@@ -175,8 +235,9 @@ const App = (() => {
       ],
       textoGuardar: "Sol·licita l'alta",
       alGuardar: async (v) => {
-        const { _email, ...dades } = v;
-        await D.registrarEmpresa(dades, demo ? _email : email);
+        const { _email, _contrasenya, ...dades } = v;
+        if (email) await D.registrarEmpresa(dades, email);
+        else await D.registrarEmpresa(dades, _email, _contrasenya);
         C.aviso("Alta sol·licitada. Coordinació la revisarà aviat.");
         location.hash = '';
         muntarApp();

@@ -90,10 +90,10 @@ window.Vistes = window.Vistes || {};
     const nou = !u;
     C.formulario({
       titulo: nou ? 'Nou usuari' : `Edita ${u.email}`,
-      intro: "L'alumnat i els tutors d'empresa també poden entrar sense ser aquí: es reconeixen pel correu de la seva fitxa. Aquí es donen d'alta els administradors, les empreses i qualsevol excepció.",
+      intro: "Aquí es donen d'alta els comptes que entren amb usuari i contrasenya (i els administradors i empreses). L'alumnat i els tutors d'empresa també poden entrar amb Google sense ser aquí: es reconeixen pel correu de la seva fitxa.",
       valores: u || { rol: 'admin', estat: 'Actiu', data_alta: U.iso(U.hoy()) },
       campos: [
-        { clave: 'email', titulo: 'Correu (compte de Google)', tipo: 'email', requerido: true, completo: true },
+        { clave: 'email', titulo: 'Correu (usuari per entrar)', tipo: 'email', requerido: true, completo: true },
         { clave: 'nom', titulo: 'Nom visible' },
         { clave: 'rol', titulo: 'Perfil', tipo: 'select', requerido: true, opciones: Regles.ROLS.map((r) => ({ valor: r, texto: NOMS_ROL[r] })) },
         { clave: 'ref_id', titulo: 'Vinculat a', tipo: 'select', opciones: [
@@ -103,11 +103,18 @@ window.Vistes = window.Vistes || {};
         ], ayuda: "Per a empreses, alumnes i tutors: la fitxa que podran veure. Per a admin, deixa-ho buit." },
         { clave: 'estat', titulo: 'Estat', tipo: 'select', opciones: ['Actiu', 'Pendent', 'Bloquejat'], requerido: true },
         { clave: 'data_alta', titulo: "Data d'alta", tipo: 'date' },
+        { clave: '_contrasenya', titulo: nou || u.te_contrasenya !== 'Sí' ? 'Contrasenya' : 'Contrasenya nova', tipo: 'password', completo: true,
+          ayuda: nou || u.te_contrasenya !== 'Sí'
+            ? `Per entrar amb usuari i contrasenya (mínim ${Regles.LONGITUD_MIN_CONTRASENYA} caràcters). Si la deixes buida, només podrà entrar amb Google.`
+            : 'Ja en té una. Deixa-ho buit per mantenir-la o escriu-ne una de nova per canviar-la.' },
       ],
       alGuardar: async (v) => {
-        if (v.rol !== 'admin' && !v.ref_id) throw new Error('Indica a quina fitxa està vinculat');
-        await D.desar('Usuaris', { ...(u || {}), ...v });
-        C.aviso('Usuari desat'); App.refrescar();
+        const { _contrasenya, ...camps } = v;
+        if (camps.rol !== 'admin' && !camps.ref_id) throw new Error('Indica a quina fitxa està vinculat');
+        if (_contrasenya && _contrasenya.length < Regles.LONGITUD_MIN_CONTRASENYA) throw new Error(`La contrasenya ha de tenir com a mínim ${Regles.LONGITUD_MIN_CONTRASENYA} caràcters`);
+        const desat = await D.desar('Usuaris', { ...(u || {}), ...camps });
+        if (_contrasenya) await D.canviarContrasenya(desat.id, _contrasenya);
+        C.aviso(_contrasenya ? 'Usuari i contrasenya desats' : 'Usuari desat'); App.refrescar();
       },
       alBorrar: nou ? null : async () => {
         if (u.email === D.usuari.email) throw new Error('No et pots eliminar a tu mateix/a');
@@ -152,6 +159,7 @@ window.Vistes = window.Vistes || {};
         { clave: 'rol', titulo: 'Perfil', texto: (u) => NOMS_ROL[u.rol] || u.rol },
         { clave: 'ref', titulo: 'Vinculat a', texto: refNom },
         { clave: 'estat', titulo: 'Estat', html: (u) => C.chip(u.estat) },
+        { clave: 'te_contrasenya', titulo: 'Contrasenya', texto: (u) => (u.te_contrasenya === 'Sí' ? 'Sí' : 'No') },
         { clave: 'data_alta', titulo: 'Alta', html: (u) => esc(U.fmtFecha(u.data_alta)), texto: (u) => u.data_alta },
       ],
     });

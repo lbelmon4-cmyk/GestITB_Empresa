@@ -88,7 +88,7 @@ var Regles = (function () {
 
   /** Dades que pot veure cada perfil. */
   function vistaDades(tot, u) {
-    if (u.rol === 'admin' && !u.pendent) return tot;
+    if (u.rol === 'admin' && !u.pendent) return senseContrasenyes(tot);
     var v = buit();
     v.Cicles = tot.Cicles || [];
     var ids = function (llista, camp) { var s = {}; llista.forEach(function (f) { s[f[camp]] = true; }); return s; };
@@ -176,6 +176,7 @@ var Regles = (function () {
     var existent = fila.id ? perId(tot[taula], fila.id) : null;
     if (fila.id && !existent && u.rol !== 'admin') throw error('No existeix el registre');
     var base = existent ? copia(existent) : {};
+    if (taula === 'Usuaris') { fila = copia(fila); delete fila.contrasenya; delete fila.te_contrasenya; } // la contrasenya només es canvia amb autoritzarContrasenya
     var aplicar = function (camps) { camps.forEach(function (c) { if (fila[c] !== undefined) base[c] = text(fila[c]); }); return base; };
 
     if (u.rol === 'admin' && !u.pendent) {
@@ -297,6 +298,47 @@ var Regles = (function () {
     return { empresa: empresa, usuari: usuari };
   }
 
+  // ---------- Contrasenyes ----------
+  // Es desen a la columna «contrasenya» de la pestanya Usuaris com a «s1$sal$sha256(sal + contrasenya)».
+  // Mai s'envien al navegador: vistaDades les treu i només s'indica si l'usuari en té (te_contrasenya).
+  var LONGITUD_MIN_CONTRASENYA = 8;
+
+  function senseContrasenyes(tot) {
+    var v = {};
+    Object.keys(tot).forEach(function (t) { v[t] = tot[t]; });
+    v.Usuaris = (tot.Usuaris || []).map(function (x) {
+      var c = copia(x);
+      c.te_contrasenya = x.contrasenya ? 'Sí' : 'No';
+      delete c.contrasenya;
+      return c;
+    });
+    return v;
+  }
+
+  /** Registre d'Usuaris per entrar amb correu i contrasenya (o null). */
+  function usuariAmbContrasenya(tot, email) {
+    email = norm(email);
+    var reg = (tot.Usuaris || []).filter(function (x) { return norm(x.email) === email; })[0];
+    if (!reg || !text(reg.contrasenya)) return null;
+    var parts = text(reg.contrasenya).split('$');
+    if (parts.length !== 3 || parts[0] !== 's1') return null;
+    return { registre: reg, sal: parts[1], hash: parts[2] };
+  }
+
+  /** Text a resumir (SHA-256) per obtenir el hash d'una contrasenya. */
+  function textHash(sal, contrasenya) { return sal + ':' + text(contrasenya); }
+  function formatContrasenya(sal, hashHex) { return 's1$' + sal + '$' + hashHex; }
+
+  /** Qui pot canviar la contrasenya d'un registre d'Usuaris: admin (qualsevol) o el mateix usuari. */
+  function autoritzarContrasenya(tot, u, usuariId, nova) {
+    var reg = perId(tot.Usuaris, usuariId);
+    if (!reg) throw error("Aquest compte no és a la pestanya Usuaris");
+    var esAdmin = u.rol === 'admin' && !u.pendent;
+    if (!esAdmin && u.usuari_id !== reg.id) throw error('Només pots canviar la teva contrasenya');
+    if (text(nova).length < LONGITUD_MIN_CONTRASENYA) throw error('La contrasenya ha de tenir com a mínim ' + LONGITUD_MIN_CONTRASENYA + ' caràcters');
+    return copia(reg);
+  }
+
   /** Aquest desament publica l'oferta per primer cop? (per avisar l'alumnat per correu) */
   function publicaOferta(oferta) {
     return oferta.estat === 'Publicada' && !oferta.notificada;
@@ -333,6 +375,8 @@ var Regles = (function () {
     TAULES: TAULES, ROLS: ROLS, ESTATS_CANDIDATURA: ESTATS_CANDIDATURA, ESTATS_CANDIDATURA_TANCATS: ESTATS_CANDIDATURA_TANCATS,
     ESTATS_OFERTA: ESTATS_OFERTA, nouId: nouId, resoldreUsuari: resoldreUsuari, vistaDades: vistaDades,
     autoritzarDesar: autoritzarDesar, autoritzarEsborrar: autoritzarEsborrar, registrarEmpresa: registrarEmpresa,
+    usuariAmbContrasenya: usuariAmbContrasenya, textHash: textHash, formatContrasenya: formatContrasenya,
+    autoritzarContrasenya: autoritzarContrasenya, LONGITUD_MIN_CONTRASENYA: LONGITUD_MIN_CONTRASENYA,
     ciclesOferta: ciclesOferta, ofertaPerCicle: ofertaPerCicle, publicaOferta: publicaOferta, correuNovaOferta: correuNovaOferta, avuiIso: avuiIso,
   };
 })();
