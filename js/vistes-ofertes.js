@@ -295,7 +295,7 @@ window.Vistes = window.Vistes || {};
     if (!jo) { el.innerHTML = '<p>No s\'han trobat les teves dades d\'alumne/a. Contacta amb coordinació.</p>'; return; }
     const practica = D.practicaActual(jo.id);
     el.innerHTML = `
-      ${practica && ['En curs', "Pendent d'inici"].includes(practica.estat) ? `<div class="nota">Ja tens pràctica assignada a <strong>${esc(D.nomEmpresa(practica.empresa_id))}</strong>. <a href="#/la-meva-practica">Veure-la</a></div>` : ''}
+      ${practica && ['En curs', "Pendent d'inici"].includes(practica.estat) ? `<div class="nota">Ja tens pràctica assignada a <strong>${esc(D.nomEmpresa(practica.empresa_id))}</strong>.</div>` : ''}
       <p class="intro">Ofertes per al teu cicle (<strong>${esc(jo.cicle)}</strong>). Quan t'hi apuntis, l'empresa veurà el teu nom, correu, cicle i CV.</p>
       <div class="herramientas">
         <input type="search" id="oq" placeholder="Cerca per empresa, tecnologia, població…" value="${esc(filtreOfertes.q)}" aria-label="Cerca">
