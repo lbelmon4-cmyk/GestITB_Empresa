@@ -1,0 +1,276 @@
+/*
+ * Capa de dades i sessió.
+ *
+ * Dos modes amb la mateixa interfície:
+ *  - "demo": sense servidor. Les dades surten de l'xlsx de mostra (o de js/dades-demo.js si el
+ *    portal s'obre sense servidor web). S'entra amb un usuari de prova de cada perfil i els canvis
+ *    es desen en aquest navegador. Aplica les mateixes regles de permisos que el servidor.
+ *  - "api": CONFIG.API_URL apunta a l'aplicació web d'Apps Script, que llegeix i escriu el Full
+ *    de càlcul de Google, comprova l'inici de sessió amb Google i filtra les dades segons el perfil.
+ */
+const D = (() => {
+  const CFG = window.CONFIG || {};
+  const mode = CFG.API_URL ? 'api' : 'demo';
+  const CLAU_DADES = 'gestitb-demo-dades-v1';
+  const CLAU_SESSIO = mode === 'demo' ? 'gestitb-demo-sessio' : 'gestitb-token';
+
+  let tot = null; // (només demo) totes les taules
+  let vista = {}; // taules que aquest usuari pot veure
+  let idx = {};
+  let usuari = null;
+  let origen = '';
+  let darrerAvis = null; // correu de nova oferta enviat (api) o simulat (demo) en el darrer desament
+
+  // ---------- Utilitats internes ----------
+  const aText = (v) => {
+    if (v == null) return '';
+    if (v instanceof Date) return U.iso(v);
+    return String(v);
+  };
+  const netejar = (dades) => {
+    const o = {};
+    Regles.TAULES.forEach((t) => {
+      o[t] = (dades[t] || []).map((f) => {
+        const r = {};
+        Object.keys(f).forEach((k) => { if (k && !k.startsWith('__')) r[k] = aText(f[k]); });
+        return r;
+      }).filter((f) => Object.values(f).some((v) => v !== ''));
+    });
+    return o;
+  };
+  const indexar = (dades) => {
+    vista = dades;
+    idx = {};
+    Regles.TAULES.forEach((t) => {
+      vista[t] = vista[t] || [];
+      idx[t] = new Map(vista[t].map((f) => [f.id || f.codi, f]));
+    });
+  };
+
+  // ---------- Lectura d'xlsx (SheetJS) ----------
+  function llegirLlibre(buffer) {
+    if (typeof XLSX === 'undefined') throw new Error("No s'ha carregat el lector d'xlsx");
+    const llibre = XLSX.read(buffer, { type: 'array', cellDates: true });
+    const dades = {};
+    llibre.SheetNames.forEach((n) => {
+      const nom = Regles.TAULES.find((t) => U.normaliza(t) === U.normaliza(n));
+      if (nom) dades[nom] = XLSX.utils.sheet_to_json(llibre.Sheets[n], { defval: '', raw: true });
+    });
+    if (!dades.Empreses && !dades.Alumnes) throw new Error('El fitxer no té les pestanyes esperades (Empreses, Alumnes, …)');
+    return netejar(dades);
+  }
+
+  function exportarXlsx() {
+    const llibre = XLSX.utils.book_new();
+    const font = mode === 'demo' ? tot : vista;
+    Regles.TAULES.forEach((t) => {
+      const files = font[t] || [];
+      const full = files.length ? XLSX.utils.json_to_sheet(files) : XLSX.utils.aoa_to_sheet([['id']]);
+      XLSX.utils.book_append_sheet(llibre, full, t);
+    });
+    XLSX.writeFile(llibre, `GestITB_Practiques-${U.iso(U.hoy())}.xlsx`);
+  }
+
+  // ---------- Mode demo ----------
+  async function carregarDemo() {
+    const desat = localStorage.getItem(CLAU_DADES);
+    if (desat) {
+      const g = JSON.parse(desat);
+      tot = netejar(g.dades); origen = g.origen || 'Dades desades en aquest navegador';
+      return;
+    }
+    try {
+      const r = await fetch(CFG.XLSX_DEMO, { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      tot = llegirLlibre(await r.arrayBuffer());
+      origen = `Fitxer ${CFG.XLSX_DEMO.split('/').pop()}`;
+    } catch (e) {
+      // Obert amb file:// o sense l'xlsx: fa servir la còpia incrustada
+      tot = netejar(window.DADES_DEMO || {});
+      origen = 'Dades de mostra incrustades';
+    }
+  }
+  const persistir = () => {
+    origen = `${origen.replace(/ \(amb canvis\)$/, '')} (amb canvis)`;
+    try { localStorage.setItem(CLAU_DADES, JSON.stringify({ origen, dades: tot })); } catch (e) { /* sense espai */ }
+  };
+  const recalcular = () => indexar(Regles.vistaDades(tot, usuari));
+
+  // ---------- Mode API (Apps Script) ----------
+  async function api(accio, carrega = {}) {
+    const token = sessionStorage.getItem(CLAU_SESSIO);
+    const r = await fetch(CFG.API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // evita la petició prèvia CORS
+      body: JSON.stringify({ ...carrega, accio, token }),
+    });
+    const j = await r.json();
+    if (j.error) {
+      const err = new Error(j.error);
+      if (j.sessioCaducada) { sessionStorage.removeItem(CLAU_SESSIO); err.sessioCaducada = true; }
+      throw err;
+    }
+    return j;
+  }
+
+  // ---------- Interfície pública ----------
+  /** Recupera la sessió desada (si n'hi ha) i carrega les dades. Retorna l'usuari o null. */
+  async function iniciar() {
+    if (mode === 'demo') {
+      await carregarDemo();
+      const email = localStorage.getItem(CLAU_SESSIO);
+      if (!email) return null;
+      usuari = Regles.resoldreUsuari(tot, email);
+      if (usuari.rol === 'sense_registre' || usuari.rol === 'bloquejat') { usuari = null; return null; }
+      recalcular();
+      return usuari;
+    }
+    if (!sessionStorage.getItem(CLAU_SESSIO)) return null;
+    try { return await recarregar(); } catch (e) { return null; }
+  }
+
+  async function recarregar() {
+    if (mode === 'demo') { recalcular(); return usuari; }
+    const r = await api('sessio');
+    usuari = r.usuari; origen = 'Full de càlcul de Google';
+    indexar(netejar(r.dades || {}));
+    return usuari;
+  }
+
+  /** Demo: entra amb el correu d'un usuari de prova. API: rep l'ID token de Google. */
+  async function entrar(credencial) {
+    if (mode === 'demo') {
+      localStorage.setItem(CLAU_SESSIO, credencial);
+      usuari = Regles.resoldreUsuari(tot, credencial);
+      recalcular();
+      return usuari;
+    }
+    sessionStorage.setItem(CLAU_SESSIO, credencial);
+    return recarregar();
+  }
+
+  function sortir() {
+    (mode === 'demo' ? localStorage : sessionStorage).removeItem(CLAU_SESSIO);
+    usuari = null; indexar({});
+    if (mode === 'api' && window.google && google.accounts) google.accounts.id.disableAutoSelect();
+  }
+
+  async function desar(taula, fila) {
+    let desada;
+    darrerAvis = null;
+    if (mode === 'demo') {
+      desada = Regles.autoritzarDesar(tot, usuari, taula, { ...fila });
+      if (!desada.id) desada.id = Regles.nouId(tot, taula);
+      if (taula === 'Ofertes' && Regles.publicaOferta(desada)) {
+        // A la demo no s'envia res: es mostra el correu que s'enviaria
+        darrerAvis = Regles.correuNovaOferta(tot, desada, location.href.split('#')[0]);
+        desada.notificada = Regles.avuiIso();
+      }
+      const i = tot[taula].findIndex((f) => f.id === desada.id);
+      if (i >= 0) tot[taula][i] = desada; else tot[taula].push(desada);
+      persistir();
+      recalcular();
+    } else {
+      const r = await api('desar', { taula, fila });
+      desada = r.fila;
+      darrerAvis = r.avisats ? { enviat: true, total: r.avisats } : null;
+      await recarregar();
+    }
+    return perId(taula, desada.id) || desada;
+  }
+
+  async function esborrar(taula, id) {
+    if (mode === 'demo') {
+      Regles.autoritzarEsborrar(tot, usuari, taula, id);
+      tot[taula] = tot[taula].filter((f) => f.id !== id);
+      persistir();
+      recalcular();
+    } else {
+      await api('esborrar', { taula, id });
+      await recarregar();
+    }
+  }
+
+  /** Alta d'empresa des del portal (queda pendent de validació). */
+  async function registrarEmpresa(dades, email) {
+    if (mode === 'demo') {
+      const r = Regles.registrarEmpresa(tot, email, dades);
+      tot.Empreses.push(r.empresa); tot.Usuaris.push(r.usuari);
+      persistir();
+      return entrar(email);
+    }
+    await api('registrarEmpresa', { dades });
+    return recarregar();
+  }
+
+  async function importarXlsx(fitxer) {
+    if (mode !== 'demo') throw new Error('Amb el full de Google connectat, edita les dades directament a Drive');
+    tot = llegirLlibre(await fitxer.arrayBuffer());
+    origen = `Fitxer ${fitxer.name}`;
+    localStorage.setItem(CLAU_DADES, JSON.stringify({ origen, dades: tot }));
+    if (usuari) { usuari = Regles.resoldreUsuari(tot, usuari.email); recalcular(); }
+  }
+
+  async function restablirDemo() {
+    localStorage.removeItem(CLAU_DADES);
+    await carregarDemo();
+    if (usuari) { usuari = Regles.resoldreUsuari(tot, usuari.email); recalcular(); }
+  }
+
+  const usuarisDemo = () => (mode === 'demo' && tot ? tot.Usuaris.filter((u) => u.estat === 'Actiu') : []);
+
+  // ---------- Consultes i dades derivades ----------
+  const taula = (n) => vista[n] || [];
+  const perId = (n, id) => (idx[n] && idx[n].get(id)) || null;
+
+  const nomAlumne = (a) => (a ? `${a.nom} ${a.cognoms}`.trim() : '—');
+  const nomAlumneId = (id) => nomAlumne(perId('Alumnes', id));
+  const nomTutor = (id) => (perId('Tutors', id) || {}).nom || '—';
+  const nomEmpresa = (id) => (perId('Empreses', id) || {}).nom || '—';
+
+  const practiquesAlumne = (id) => taula('Practiques').filter((p) => p.alumne_id === id);
+  const practiquesEmpresa = (id) => taula('Practiques').filter((p) => p.empresa_id === id);
+
+  const ORDRE_PRACTICA = { 'En curs': 0, "Pendent d'inici": 1, 'Finalitzada': 2, 'Cancel·lada': 3 };
+  /** La pràctica que defineix la situació actual de l'alumne (la vigent o la més recent). */
+  const practicaActual = (alumneId) => U.ordenar(practiquesAlumne(alumneId),
+    (p) => `${ORDRE_PRACTICA[p.estat] ?? 9}-${String(9e12 - (U.fecha(p.data_inici) || 0) / 1000).padStart(14, '0')}`)[0] || null;
+
+  const ESTATS_ALUMNE = ['Sense empresa', 'En procés de selecció', "Pendent d'inici", 'En pràctiques', 'Finalitzades'];
+  function estatAlumne(alumneId) {
+    const p = practicaActual(alumneId);
+    if (p && p.estat === 'En curs') return 'En pràctiques';
+    if (p && p.estat === 'Finalitzada') return 'Finalitzades';
+    if (p && p.estat === "Pendent d'inici") return "Pendent d'inici";
+    const actives = taula('Candidatures').some((c) => c.alumne_id === alumneId && !Regles.ESTATS_CANDIDATURA_TANCATS.includes(c.estat));
+    return actives ? 'En procés de selecció' : 'Sense empresa';
+  }
+
+  const ETAPES_CRM = ['Identificada', 'Contactada', 'Interessada', 'Negociant conveni', 'Col·laboradora', 'Descartada'];
+  const CICLES = ['SMX', 'ASIX', 'DAM', 'DAMV', 'A3D', 'DAW'];
+  const cicles = () => [...new Set([...CICLES, ...taula('Cicles').map((c) => c.codi).filter(Boolean)])];
+
+  const placesOcupades = (empresaId) => practiquesEmpresa(empresaId).filter((p) => p.estat === 'En curs' || p.estat === "Pendent d'inici").length;
+  const darrerSeguiment = (practicaId) => U.ordenar(taula('Seguiments').filter((s) => s.practica_id === practicaId), 'data', -1)[0] || null;
+  const darreraInteraccio = (empresaId) => U.ordenar(taula('Interaccions').filter((s) => s.empresa_id === empresaId), 'data', -1)[0] || null;
+
+  /** Hores que haurien de dur fetes avui, repartides de manera lineal. */
+  function horesPrevistes(p) {
+    const total = U.num(p.hores_totals);
+    const durada = U.dias(p.data_inici, p.data_fi);
+    const passats = U.dias(p.data_inici, U.hoy());
+    if (!durada || passats === null) return 0;
+    return Math.round(total * Math.min(1, Math.max(0, passats / durada)));
+  }
+
+  const tutorsCentre = () => taula('Tutors').filter((x) => x.tipus === 'Centre');
+  const candidaturesOferta = (id) => taula('Candidatures').filter((c) => c.oferta_id === id);
+
+  return {
+    get mode() { return mode; }, get usuari() { return usuari; }, get origen() { return origen; }, get darrerAvis() { return darrerAvis; },
+    ESTATS_ALUMNE, ETAPES_CRM, CICLES, cicles,
+    iniciar, recarregar, entrar, sortir, desar, esborrar, registrarEmpresa, importarXlsx, exportarXlsx, restablirDemo, usuarisDemo,
+    taula, perId, nomAlumne, nomAlumneId, nomTutor, nomEmpresa, practiquesAlumne, practiquesEmpresa, practicaActual, estatAlumne,
+    placesOcupades, darrerSeguiment, darreraInteraccio, horesPrevistes, tutorsCentre, candidaturesOferta,
+  };
+})();
