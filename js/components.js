@@ -201,7 +201,7 @@ const C = (() => {
     };
     form.innerHTML = `
       <header><h2>${esc(opciones.titulo)}</h2><button type="button" class="cerrar" data-cerrar aria-label="Tanca">✕</button></header>
-      ${opciones.intro ? `<p class="intro">${opciones.intro}</p>` : ''}
+      ${opciones.intro ? `<div class="intro">${opciones.intro}</div>` : ''}
       <div class="rejilla-campos">${opciones.campos.map(campo).join('')}</div>
       <footer>
         ${opciones.alBorrar ? `<button type="button" class="boton peligro" data-borrar>${esc(opciones.textoBorrar || 'Elimina')}</button>` : ''}

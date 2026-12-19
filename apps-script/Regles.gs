@@ -25,6 +25,7 @@ var Regles = (function () {
   var esTutor = function (u) { return u && (u.rol === 'tutor_centre' || u.rol === 'tutor_empresa'); };
 
   // Camps que cada perfil pot veure d'altres taules
+  var CAMPS_ALUMNE_FIXOS = ['nom', 'cognoms', 'email', 'grup', 'ras1', 'ras2', 'nota', 'faltes'];
   var CAMPS_EMPRESA_PUBLICS = ['id', 'nom', 'sector', 'poblacio', 'adreca', 'web', 'descripcio'];
   var CAMPS_ALUMNE_PER_EMPRESA = ['id', 'nom', 'cognoms', 'email', 'telefon', 'cicle', 'grup', 'curs', 'cv_url'];
   var CAMPS_ALUMNE_PER_TUTOR = CAMPS_ALUMNE_PER_EMPRESA.concat(['modalitat', 'tutor_centre_id', 'formulari_complet', 'mail_personal',
@@ -213,6 +214,8 @@ var Regles = (function () {
     var aplicar = function (camps) { camps.forEach(function (c) { if (fila[c] !== undefined) base[c] = text(fila[c]); }); return base; };
 
     if (u.rol === 'admin' && !u.pendent) {
+      // De l'alumnat existent, el portal no modifica nom, correu, grup, RAs no superats, nota ni faltes
+      if (taula === 'Alumnes' && existent) CAMPS_ALUMNE_FIXOS.forEach(function (c) { delete fila[c]; });
       Object.keys(fila).forEach(function (k) { base[k] = text(fila[k]); });
       if (taula === 'Candidatures') { validarCandidatura(base); base.data_actualitzacio = avuiIso(); }
       if (taula === 'Ofertes') validarOferta(base);

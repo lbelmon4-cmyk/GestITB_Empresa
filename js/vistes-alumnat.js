@@ -10,35 +10,36 @@ window.Vistes = window.Vistes || {};
 
   // ---------- Formularis ----------
   // L'alumnat viu a la pestanya del seu cicle (SMX, ASIX, DAM, DAMv, DAWe, A3D) del full de coordinació.
-  const FLAGS = [['dossier', 'Dossier'], ['repeteix', 'Repeteix'], ['abandona', 'Abandona'], ['digital', 'Digital'], ['alumne_2n', 'Alumne 2n'],
-    ['info_alum', 'Info alum'], ['docs_dig', 'DOCs DIG'], ['alta_sbid', 'Alta SBID']];
-  V.FLAGS_ALUMNE = FLAGS;
   // Estats de l'alumne/a (columna «Estat» de la pestanya del cicle)
   const ESTATS_FULL = ['Pendent', 'Pendent NUSS', 'Dual Intensiva', 'Dual General', 'Dual General - Projecte Innovació',
     'Dual General - Erasmus+', 'Exempt', 'Renuncia', 'Renuncia Proposta'];
   V.ESTATS_FULL = ESTATS_FULL;
   // Desplegable d'estats (si la fila ja en té un altre, també surt perquè no es perdi)
   const opcionsEstat = (actual) => (actual && !ESTATS_FULL.includes(actual) ? [...ESTATS_FULL, actual] : ESTATS_FULL);
+  // Camps de la pestanya del cicle que el portal no modifica (els gestiona coordinació al full)
+  V.CAMPS_ALUMNE_FIXOS = ['nom', 'email', 'grup', 'ras1', 'ras2', 'nota', 'faltes'];
   V.formAlumne = (a) => {
     const nou = !a;
     const valors = { ...(a || {}) };
-    valors._flags = FLAGS.filter(([k]) => (a || {})[k] === 'Sí').map(([k]) => k).join(';');
+    const fixos = nou ? '' : C.ficha([
+      ['Alumne/a', esc(a.nom)], ['Correu', esc(a.email)], ['Grup', esc(a.grup)],
+      ['RAs no superats', esc([a.ras1 !== '' && a.ras1 != null ? `RAs1: ${a.ras1}` : '', a.ras2 !== '' && a.ras2 != null ? `RAs2: ${a.ras2}` : ''].filter(Boolean).join(' · '))],
+      ['Nota', esc(a.nota)], ['Faltes', esc(a.faltes)],
+    ]);
     C.formulario({
       titulo: nou ? 'Nou alumne/a' : `Edita ${D.nomAlumne(a)}`,
-      intro: `Es desa a la pestanya del cicle al full de coordinació. ${nou ? '' : 'Les dades personals (DNI, telèfon, adreça…) surten del formulari de l\'alumnat (form_alumnat) i no es canvien des d\'aquí.'}`,
+      intro: nou ? 'Es desa com una fila nova a la pestanya del cicle al full de coordinació.'
+        : `Aquestes dades no es poden modificar des del portal:${fixos}`,
       valores: valors,
       campos: [
-        { clave: 'nom', titulo: 'Alumne/a (nom i cognoms)', requerido: true, completo: true },
-        { clave: 'email', titulo: 'Correu', tipo: 'email', requerido: true, ayuda: "És el correu amb què l'alumne/a entra al portal i el que es busca a form_alumnat." },
-        ...(nou ? [{ clave: 'cicle', titulo: 'Cicle', tipo: 'select', opciones: D.cicles(), requerido: true }] : []),
-        { clave: 'grup', titulo: 'Grup' },
+        ...(nou ? [
+          { clave: 'nom', titulo: 'Alumne/a (nom i cognoms)', requerido: true, completo: true },
+          { clave: 'email', titulo: 'Correu', tipo: 'email', requerido: true, ayuda: "És el correu amb què l'alumne/a entra al portal i el que es busca a form_alumnat." },
+          { clave: 'cicle', titulo: 'Cicle', tipo: 'select', opciones: D.cicles(), requerido: true },
+          { clave: 'grup', titulo: 'Grup' },
+        ] : []),
         { clave: 'modalitat', titulo: 'Estat', tipo: 'select', opciones: opcionsEstat(valors.modalitat) },
-        { clave: 'tutor_centre_id', titulo: 'Tutor/a', tipo: 'select', opciones: D.tutorsCentre().map((t) => ({ valor: t.id, texto: t.nom })) },
-        { clave: '_flags', titulo: 'Marques', tipo: 'checks', opciones: FLAGS.map(([valor, texto]) => ({ valor, texto })), completo: true },
-        { clave: 'ras1', titulo: 'RAs1 no superats', tipo: 'number', min: 0 },
-        { clave: 'ras2', titulo: 'RAs2 no superats', tipo: 'number', min: 0 },
-        { clave: 'nota', titulo: 'Nota', tipo: 'number', min: 0, max: 10 },
-        { clave: 'faltes', titulo: 'Faltes', tipo: 'number', min: 0 },
+        { clave: 'tutor_centre_id', titulo: "Tutor/a de l'institut", tipo: 'select', opciones: D.tutorsCentre().map((t) => ({ valor: t.id, texto: t.nom })) },
         { clave: 'projecte_empresa', titulo: 'Projecte innovació: empresa' },
         { clave: 'projecte_nom', titulo: 'Projecte innovació: nom' },
         { clave: 'contactes_empresa', titulo: 'Contactes empresa', completo: true },
@@ -46,10 +47,8 @@ window.Vistes = window.Vistes || {};
         { clave: 'observacions', titulo: 'Observacions internes (portal)', tipo: 'textarea' },
       ],
       alGuardar: async (v) => {
-        const { _flags, ...dades } = v;
-        const marcades = String(_flags || '').split(';');
-        FLAGS.forEach(([k]) => { dades[k] = marcades.includes(k) ? 'Sí' : 'No'; });
-        const d = await D.desar('Alumnes', { ...(a || {}), ...dades });
+        const dades = nou ? v : { id: a.id, ...v };
+        const d = await D.desar('Alumnes', dades);
         C.aviso(nou ? 'Alumne/a afegit a la pestanya del cicle' : 'Canvis desats');
         if (nou) location.hash = `#/alumne/${d.id}`; else App.refrescar();
       },
@@ -250,7 +249,6 @@ window.Vistes = window.Vistes || {};
   const fitxaCicle = (a) => C.ficha([
     ['Correu', `<a href="mailto:${esc(a.email)}">${esc(a.email)}</a>`], ['Cicle i grup', esc(`${a.cicle} · ${a.grup}`)], ['Estat', C.chip(a.modalitat)],
     ['Tutor/a', esc(D.nomTutor(a.tutor_centre_id))],
-    ['Marques', FLAGS.filter(([k]) => a[k] === 'Sí').map(([, t]) => `<span class="marca-full">${esc(t)}</span>`).join(' ') || '<span class="tenue">cap</span>'],
     ['RAs no superats', esc(`RAs1: ${a.ras1 || 0} · RAs2: ${a.ras2 || 0}`)], ['Nota', esc(a.nota)], ['Faltes', esc(a.faltes)],
     ['Projecte innovació', esc([a.projecte_empresa, a.projecte_nom].filter(Boolean).join(' · '))], ['Contactes empresa', esc(a.contactes_empresa)],
     ['CV', a.cv_url ? `<a href="${esc(a.cv_url)}" target="_blank" rel="noopener">Obre el CV</a>` : ''], ['Observacions', esc(a.observacions)],
