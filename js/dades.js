@@ -11,11 +11,12 @@
 const D = (() => {
   const CFG = window.CONFIG || {};
   const mode = CFG.API_URL ? 'api' : 'demo';
-  const CLAU_DADES = 'gestitb-demo-dades-v2'; // v2: els usuaris tenen contrasenya
-  try { localStorage.removeItem('gestitb-demo-dades-v1'); } catch (e) { /* res */ }
+  const CLAU_DADES = 'gestitb-demo-llibre-v3'; // v3: el format del full de coordinació de l'institut
+  try { ['gestitb-demo-dades-v1', 'gestitb-demo-dades-v2'].forEach((k) => localStorage.removeItem(k)); } catch (e) { /* res */ }
   const CLAU_SESSIO = mode === 'demo' ? 'gestitb-demo-sessio' : 'gestitb-token';
 
-  let tot = null; // (només demo) totes les taules
+  let llibre = null; // (només demo) el full de càlcul: { pestanya: [[cel·les]] }
+  let tot = null; // (només demo) totes les taules del portal, llegides del llibre amb Llibre.llegir
   let vista = {}; // taules que aquest usuari pot veure
   let idx = {};
   let usuari = null;
@@ -48,28 +49,40 @@ const D = (() => {
     });
   };
 
-  // ---------- Lectura d'xlsx (SheetJS) ----------
+  // ---------- Lectura i escriptura d'xlsx (SheetJS) ----------
+  const pad = (n) => String(n).padStart(2, '0');
+  const dataText = (d) => (d.getHours() || d.getMinutes()
+    ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+    : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`);
+  /** xlsx -> { pestanya: [[cel·les]] } amb les dates com a text */
   function llegirLlibre(buffer) {
     if (typeof XLSX === 'undefined') throw new Error("No s'ha carregat el lector d'xlsx");
-    const llibre = XLSX.read(buffer, { type: 'array', cellDates: true });
-    const dades = {};
-    llibre.SheetNames.forEach((n) => {
-      const nom = Regles.TAULES.find((t) => U.normaliza(t) === U.normaliza(n));
-      if (nom) dades[nom] = XLSX.utils.sheet_to_json(llibre.Sheets[n], { defval: '', raw: true });
+    const wb = XLSX.read(buffer, { type: 'array', cellDates: true });
+    const l = {};
+    wb.SheetNames.forEach((n) => {
+      l[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '', raw: true, blankrows: true })
+        .map((fila) => fila.map((v) => (v instanceof Date ? dataText(v) : v)));
     });
-    if (!dades.Empreses && !dades.Alumnes) throw new Error('El fitxer no té les pestanyes esperades (Empreses, Alumnes, …)');
-    return netejar(dades);
+    if (!Object.keys(Llibre.FULLS_CICLE).some((c) => l[Llibre.FULLS_CICLE[c]]) && !l.import_empresa) {
+      throw new Error("El fitxer no té les pestanyes del full de coordinació (import_empresa, form_alumnat, Tutors, SMX, DAM…)");
+    }
+    return l;
   }
 
   function exportarXlsx() {
-    const llibre = XLSX.utils.book_new();
-    const font = mode === 'demo' ? tot : vista;
-    Regles.TAULES.forEach((t) => {
-      const files = font[t] || [];
-      const full = files.length ? XLSX.utils.json_to_sheet(files) : XLSX.utils.aoa_to_sheet([['id']]);
-      XLSX.utils.book_append_sheet(llibre, full, t);
-    });
-    XLSX.writeFile(llibre, `GestITB_Practiques-${U.iso(U.hoy())}.xlsx`);
+    const wb = XLSX.utils.book_new();
+    if (mode === 'demo') {
+      Object.keys(llibre).forEach((n) => {
+        const aoa = llibre[n].map((fila) => fila.map((v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T00:00:00`) : v)));
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa.length ? aoa : [['']], { cellDates: true }), n.slice(0, 31));
+      });
+    } else {
+      Regles.TAULES.forEach((t) => {
+        const files = (vista[t] || []).map((f) => { const o = {}; Object.keys(f).forEach((k) => { if (k[0] !== '_') o[k] = f[k]; }); return o; });
+        XLSX.utils.book_append_sheet(wb, files.length ? XLSX.utils.json_to_sheet(files) : XLSX.utils.aoa_to_sheet([['id']]), t);
+      });
+    }
+    XLSX.writeFile(wb, `GestITB_Practiques-${U.iso(U.hoy())}.xlsx`);
   }
 
   // ---------- Mode demo ----------
@@ -77,24 +90,27 @@ const D = (() => {
     const desat = localStorage.getItem(CLAU_DADES);
     if (desat) {
       const g = JSON.parse(desat);
-      tot = netejar(g.dades); origen = g.origen || 'Dades desades en aquest navegador';
-      return;
+      llibre = g.llibre; origen = g.origen || 'Dades desades en aquest navegador';
+    } else {
+      try {
+        const r = await fetch(CFG.XLSX_DEMO, { cache: 'no-store' });
+        if (!r.ok) throw new Error(r.status);
+        llibre = llegirLlibre(await r.arrayBuffer());
+        origen = `Fitxer ${CFG.XLSX_DEMO.split('/').pop()}`;
+      } catch (e) {
+        // Obert amb file:// o sense l'xlsx: fa servir la còpia incrustada
+        llibre = JSON.parse(JSON.stringify(window.LLIBRE_DEMO || {}));
+        origen = 'Dades de mostra incrustades';
+      }
     }
-    try {
-      const r = await fetch(CFG.XLSX_DEMO, { cache: 'no-store' });
-      if (!r.ok) throw new Error(r.status);
-      tot = llegirLlibre(await r.arrayBuffer());
-      origen = `Fitxer ${CFG.XLSX_DEMO.split('/').pop()}`;
-    } catch (e) {
-      // Obert amb file:// o sense l'xlsx: fa servir la còpia incrustada
-      tot = netejar(window.DADES_DEMO || {});
-      origen = 'Dades de mostra incrustades';
-    }
+    tot = Llibre.llegir(llibre);
   }
   const persistir = () => {
     origen = `${origen.replace(/ \(amb canvis\)$/, '')} (amb canvis)`;
-    try { localStorage.setItem(CLAU_DADES, JSON.stringify({ origen, dades: tot })); } catch (e) { /* sense espai */ }
+    try { localStorage.setItem(CLAU_DADES, JSON.stringify({ origen, llibre })); } catch (e) { /* sense espai */ }
   };
+  /** Demo: aplica unes operacions al llibre i torna a llegir les taules. */
+  const aplicarOps = (ops) => { Llibre.aplicar(llibre, ops); tot = Llibre.llegir(llibre); persistir(); };
   const recalcular = () => indexar(Regles.vistaDades(tot, usuari));
 
   // ---------- Mode API (Apps Script) ----------
@@ -182,9 +198,7 @@ const D = (() => {
     if (mode === 'demo') {
       const reg = Regles.autoritzarContrasenya(tot, usuari, usuariId, nova);
       reg.contrasenya = await hashContrasenya(nova);
-      const i = tot.Usuaris.findIndex((f) => f.id === reg.id);
-      tot.Usuaris[i] = reg;
-      persistir();
+      aplicarOps(Llibre.operacionsDesar(llibre, tot, 'Usuaris', reg));
       recalcular();
       return;
     }
@@ -209,9 +223,7 @@ const D = (() => {
         darrerAvis = Regles.correuNovaOferta(tot, desada, location.href.split('#')[0]);
         desada.notificada = Regles.avuiIso();
       }
-      const i = tot[taula].findIndex((f) => f.id === desada.id);
-      if (i >= 0) tot[taula][i] = desada; else tot[taula].push(desada);
-      persistir();
+      aplicarOps(Llibre.operacionsDesar(llibre, tot, taula, desada));
       recalcular();
     } else {
       const r = await api('desar', { taula, fila });
@@ -225,8 +237,7 @@ const D = (() => {
   async function esborrar(taula, id) {
     if (mode === 'demo') {
       Regles.autoritzarEsborrar(tot, usuari, taula, id);
-      tot[taula] = tot[taula].filter((f) => f.id !== id);
-      persistir();
+      aplicarOps(Llibre.operacionsEsborrar(llibre, tot, taula, id));
       recalcular();
     } else {
       await api('esborrar', { taula, id });
@@ -243,8 +254,7 @@ const D = (() => {
       email = String(email || '').trim().toLowerCase();
       const r = Regles.registrarEmpresa(tot, email, dades);
       if (contrasenya) r.usuari.contrasenya = await hashContrasenya(contrasenya);
-      tot.Empreses.push(r.empresa); tot.Usuaris.push(r.usuari);
-      persistir();
+      aplicarOps(Llibre.operacionsDesar(llibre, tot, 'Usuaris', r.usuari));
       return entrar(email);
     }
     if (contrasenya) { // alta amb usuari i contrasenya (sense compte de Google)
@@ -257,9 +267,13 @@ const D = (() => {
 
   async function importarXlsx(fitxer) {
     if (mode !== 'demo') throw new Error('Amb el full de Google connectat, edita les dades directament a Drive');
-    tot = llegirLlibre(await fitxer.arrayBuffer());
+    const nou = llegirLlibre(await fitxer.arrayBuffer());
+    // Si el fitxer encara no té les pestanyes del portal, es conserven les actuals (usuaris, ofertes…)
+    Llibre.NATIVES.concat(Object.values(Llibre.EXTRES)).forEach((n) => { if (!nou[n] && llibre && llibre[n]) nou[n] = llibre[n]; });
+    llibre = nou;
+    tot = Llibre.llegir(llibre);
     origen = `Fitxer ${fitxer.name}`;
-    localStorage.setItem(CLAU_DADES, JSON.stringify({ origen, dades: tot }));
+    localStorage.setItem(CLAU_DADES, JSON.stringify({ origen, llibre }));
     if (usuari) { usuari = Regles.resoldreUsuari(tot, usuari.email); recalcular(); }
   }
 

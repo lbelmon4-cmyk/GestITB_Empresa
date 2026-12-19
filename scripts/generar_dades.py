@@ -9,10 +9,12 @@ mateixes dades perquè el portal funcioni encara que s'obri sense servidor web.
 import hashlib
 import json
 import random
-from datetime import date, timedelta
+import re
+import unicodedata
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill
 
 random.seed(2026)
@@ -377,12 +379,13 @@ def main():
         ofs = {o["id"] for o in oferta_de_empresa.get(e["id"], [])}
         return (sum(1 for c in candidatures if c["oferta_id"] in ofs), sum(1 for p in practiques if p["empresa_id"] == e["id"]))
     empresa_demo = max((e for e in empreses if e["etapa_crm"] == "Col·laboradora"), key=pes_empresa)
-    tutor_demo = next(t for t in tutors if t["empresa_id"] == empresa_demo["id"])
+    # Tutor/a de pràctiques de l'institut (pestanya Tutors) amb més alumnat
+    tutor_demo = max((t for t in tutors if t["tipus"] == "Centre"), key=lambda t: sum(1 for a in alumnes if a["tutor_centre_id"] == t["id"]))
     usuaris = [
         {"email": "admin.demo@example.com", "rol": "admin", "ref_id": "", "nom": "Coordinació de pràctiques"},
         {"email": "alumne.demo@example.com", "rol": "alumne", "ref_id": alumne_demo["id"], "nom": f"{alumne_demo['nom']} {alumne_demo['cognoms']}"},
         {"email": "empresa.demo@example.com", "rol": "empresa", "ref_id": empresa_demo["id"], "nom": empresa_demo["nom"]},
-        {"email": "tutor.empresa.demo@example.com", "rol": "tutor_empresa", "ref_id": tutor_demo["id"], "nom": tutor_demo["nom"]},
+        {"email": "tutor.demo@example.com", "rol": "tutor_empresa", "ref_id": tutor_demo["id"], "nom": tutor_demo["nom"]},
     ]
     for k, u in enumerate(usuaris, 1):
         sal = hashlib.sha256(f"gestitb-{u['email']}".encode()).hexdigest()[:16]
@@ -393,35 +396,260 @@ def main():
 
     taules = {
         "Empreses": empreses, "Interaccions": interaccions, "Alumnes": alumnes, "Tutors": tutors,
-        "Practiques": practiques, "Seguiments": seguiments, "Documents": documents, "Ofertes": ofertes,
-        "Candidatures": candidatures, "Usuaris": usuaris, "Cicles": cicles,
+        "Practiques": practiques, "Seguiments": seguiments, "Ofertes": ofertes,
+        "Candidatures": candidatures, "Usuaris": usuaris,
     }
+    exportar_format_institut(taules, tutor_demo)
 
-    # Còpia incrustada per al mode demostració
+
+# ---------------------------------------------------------------------------
+# Escriptura en el format del full de coordinació de l'institut (data/plantilla_coordinacio.xlsx)
+FULL_CICLE = {"SMX": "SMX", "ASIX": "ASIX", "DAM": "DAM", "DAMV": "DAMv", "DAW": "DAWe", "A3D": "A3D"}
+CICLE_TUTORS = {"SMX": "SMX", "ASIX": "ASIXc", "DAM": "DAM", "DAMV": "DAMv", "DAW": "DAWe", "A3D": "A3D"}
+MESOS = ["Sept.", "Oct.", "Nov.", "Des.", "Gen.", "Febr.", "Març", "Abril", "Maig", "Juny", "Jul."]
+
+
+def jslug(text):
+    """El mateix que slug() de js/llibre.js (per calcular els identificadors)."""
+    t = unicodedata.normalize("NFD", str(text).strip().lower())
+    t = "".join(c for c in t if not ("\u0300" <= c <= "\u036f"))
+    return re.sub(r"[^a-z0-9]+", "-", t).strip("-")[:40]
+
+
+def capcalera(ws, fila):
+    """{clau: columna} com capcalera() de js/llibre.js."""
+    cols, vistes, mes = {}, {}, ""
+    for c in range(1, ws.max_column + 1):
+        clau = re.sub(r"\s+", " ", str(ws.cell(fila, c).value or "")).strip()
+        if fila == 3:
+            m = re.sub(r"\s+", " ", str(ws.cell(2, c).value or "")).strip()
+            if m in MESOS:
+                mes = m
+            if clau in ("A", "T") and mes:
+                clau = f"{mes} {clau}"
+            elif not clau:
+                clau = re.sub(r"\s+", " ", str(ws.cell(1, c).value or "")).strip()
+        if not clau:
+            continue
+        vistes[clau] = vistes.get(clau, 0) + 1
+        if vistes[clau] > 1:
+            clau = f"{clau} #{vistes[clau]}"
+        cols[clau] = c
+    return cols
+
+
+def a_data(v):
+    return date.fromisoformat(v) if v else None
+
+
+def full_simple(wb, nom, files, cols):
+    ws = wb.create_sheet(nom)
+    ws.append(cols)
+    for c in ws[1]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="1B64BE")
+    for f in files:
+        ws.append([("" if f.get(c) is None else str(f.get(c))) for c in cols])
+    for i, c in enumerate(cols, 1):
+        ample = max([len(str(c))] + [len(str(f.get(c, ""))) for f in files])
+        ws.column_dimensions[ws.cell(1, i).column_letter].width = min(ample + 2, 50)
+    ws.freeze_panes = "A2"
+
+
+def exportar_format_institut(t, tutor_demo):
+    wb = load_workbook(ARREL / "data" / "plantilla_coordinacio.xlsx")
+    tutor = {x["id"]: x for x in t["Tutors"]}
+    alumne = {a["id"]: a for a in t["Alumnes"]}
+    empresa = {e["id"]: e for e in t["Empreses"]}
+    practica = {p["alumne_id"]: p for p in t["Practiques"]}
+    # Identificadors tal com els calcula js/llibre.js
+    id_tutor = {x["id"]: ("TC-" + jslug(x["nom"])) if x["tipus"] == "Centre" else ("TE-" + jslug(x["email"])) for x in t["Tutors"]}
+    id_practica = {p["id"]: "P-" + p["alumne_id"] for p in t["Practiques"]}
+
+    # --- Tutors de l'institut (pestanya Tutors): noms, hores, cicles i correu
+    ws = wb["Tutors"]
+    cap = capcalera(ws, 1)
+    col_correu = ws.max_column + 1
+    for c in range(1, ws.max_column + 1):
+        if not ws.cell(1, c).value and c > 13:
+            col_correu = c
+            break
+    ws.cell(1, col_correu, "Correu").font = Font(bold=True)
+    centre = [x for x in t["Tutors"] if x["tipus"] == "Centre"]
+    for r in range(2, ws.max_row + 1):
+        for c in (cap["Tutor@s"], cap["Hores_total"], cap["Hores reunió"], cap["Cicles"], col_correu):
+            ws.cell(r, c).value = None
+        for c in range(8, 14):  # resultats calculats de la fórmula FILTER (es recalculen a Google)
+            if r > 2:
+                ws.cell(r, c).value = None
+    for i, x in enumerate(centre, 2):
+        cicles = sorted({a["cicle"] for a in t["Alumnes"] if a["tutor_centre_id"] == x["id"]})
+        ws.cell(i, cap["Tutor@s"], x["nom"])
+        ws.cell(i, cap["Hores_total"], len([a for a in t["Alumnes"] if a["tutor_centre_id"] == x["id"]]) * 2)
+        ws.cell(i, cap["Hores reunió"], 1)
+        ws.cell(i, cap["Cicles"], ", ".join(CICLE_TUTORS[c] for c in cicles))
+        ws.cell(i, col_correu, "tutor.demo@example.com" if x["id"] == tutor_demo["id"] else x["email"])
+
+    # --- Empreses (import_empresa)
+    ws = wb["import_empresa"]
+    cap = capcalera(ws, 1)
+    col_id = ws.max_column + 1
+    ws.cell(1, col_id, "ID portal").font = Font(bold=True)
+    for r, e in enumerate(t["Empreses"], 2):
+        te = next((x for x in t["Tutors"] if x["tipus"] == "Empresa" and x["empresa_id"] == e["id"]), None)
+        carrer, num = (e["adreca"].rsplit(", ", 1) + [""])[:2]
+        resp = f"{random.choice(NOMS)} {random.choice(COGNOMS)} {random.choice(COGNOMS)}"
+        v = {
+            "Marca de temps": datetime.fromisoformat(e["data_alta"]) + timedelta(hours=random.randint(8, 19), minutes=random.randint(0, 59)),
+            "Nom i cognoms": e["contacte"], "Correu electrònic": e["email"], "Telèfon": tel(), "CIF/NIF": e["cif"], "Nom": e["nom"],
+            "Tipus": random.choice(["Empresa privada", "Empresa privada", "Empresa privada", "Autònom/a", "Entitat sense ànim de lucre"]),
+            "Ubicació": e["poblacio"], "Codi Postal": f"08{random.randint(0, 99):03d}", "Via": carrer, "Número": num,
+            "Resta de l'adreça (Escala/pis/porta/ . . .)": random.choice(["", "1r 2a", "Planta 3", "Local"]), "Telèfon #2": e["telefon"],
+            "Codi CCAE de l'activitat econòmica": random.choice(["6201", "6202", "6203", "6209", "6311", "5821", "5911", "7311"]),
+            "Centre de treball": random.choice(["El mateix", "El mateix", "Diferent"]),
+            "Nom i cognoms #2": resp, "Càrrec": random.choice(["Gerent", "Director/a", "Administrador/a", "CEO"]), "DNI": dni(),
+            "Correu electrònic #2": f"direccio@{e['email'].split('@')[1]}", "Telèfon #3": e["telefon"], "Extensió telefònica": "",
+            "Observacions": random.choice(["", "", "Preferència per alumnat de 2n curs", "Contactar per correu"]),
+            "Responsable i Tutor són la mateixa persona?": "No",
+        }
+        if v["Centre de treball"] == "Diferent":
+            v.update({"Nom #2": f"Oficina {e['poblacio']}", "Via #2": random.choice(CARRERS), "Numero": str(random.randint(1, 200)),
+                      "Codi Postal #2": f"08{random.randint(0, 99):03d}"})
+        if te:
+            v.update({"Nom i cognoms #3": te["nom"], "Càrrec #2": random.choice(["Responsable tècnic/a", "Cap de projecte", "Recursos humans"]),
+                      "DNI #2": dni(), "Correu electrònic #3": te["email"], "Telèfon #4": te["telefon"]})
+        for k, val in v.items():
+            ws.cell(r, cap[k], val)
+        ws.cell(r, col_id, e["id"])
+
+    # --- Formulari de l'alumnat (form_alumnat): la majoria l'han omplert
+    ws = wb["form_alumnat"]
+    cap = capcalera(ws, 1)
+    alumne_demo = next(u for u in t["Usuaris"] if u["rol"] == "alumne")["ref_id"]
+    forms = {}
+    r = 2
+    for a in t["Alumnes"]:
+        if a["id"] != alumne_demo and random.random() < 0.12:
+            continue  # encara no l'ha omplert
+        incomplet = a["id"] != alumne_demo and random.random() < 0.08
+        v = {
+            "Marca de temps": datetime(2026, 9, random.randint(10, 30), random.randint(8, 21), random.randint(0, 59)),
+            "Adreça electrònica": a["email"], "Informació relativa sobre la protecció de dades.": "Accepto",
+            "DNI/NIF (amb lletra 12345678A)": a["dni"], "Nom": a["nom"], "Cognoms": a["cognoms"],
+            "Data de naixement": a_data(a["data_naixement"]), "Adreça": f"{random.choice(CARRERS)}, {random.randint(1, 250)}",
+            "Codi Postal": f"08{random.randint(0, 99):03d}", "Població": random.choice(POBLACIONS),
+            "Telèfon - Important per oferta de treball": a["telefon"],
+            "Mail - Ha de ser un mail habitual que no sigui el correu de l'ITB": f"{slug(a['nom'])}.{slug(a['cognoms'].split()[0])}@gmail.com",
+            "Tens DNIe o certificat digital?": random.choice(["Sí", "No"]),
+            "Estàs donat d'alta a la seguretat social per alguna feina de caps de setmana, o altres": random.choice(["No", "No", "Sí"]),
+            "Cobres alguna prestació (incapacitat, orfandat, atur o altres)": random.choice(["No", "No", "No", "Sí"]),
+            "Núm. Segurerat Social (N.U.S.S.)": "" if incomplet else f"08{random.randint(10**9, 10**10 - 1)}",
+            "Estudis Actuals": CICLES[a["cicle"]][0],
+            "Estudis de procedència (aprovats)": random.choice(["ESO", "Batxillerat", "CFGM SMX", "CFGS ASIX", "Prova d'accés"]),
+            "Tenint en compte la normativa de protecció de dades. Has de llegir la guia de protecció de dades que trobaràs a students.itb.cat": "L'he llegida",
+            "Quin tipus de pràctiques prefereixes?": random.choice(["Dual", "FCT intensiva", "Indiferent"]),
+            "Nivell que pots acreditar amb titulació / certificació oficial [Català]": random.choice(["B2", "C1", "C2", "Cap"]),
+            "Nivell que pots acreditar amb titulació / certificació oficial [Castellà]": random.choice(["Nadiu", "C1", "Cap"]),
+            "Nivell que pots acreditar amb titulació / certificació oficial [Anglès]": random.choice(["A2", "B1", "B2", "C1", "Cap"]),
+            "Altres idiomes": random.choice(["", "", "Francès A2", "Alemany A1"]),
+            "Mitjà de desplaçament per a fer les pràctiques": random.choice(["Transport públic", "Transport públic", "Bicicleta", "Cotxe", "A peu"]),
+            "Tens alguna preferència per a realitzar determinades TASQUES durant les pràctiques? En cas afirmatiu, indicar quines":
+                random.choice(["", "", "Desenvolupament web", "Sistemes i xarxes", "Ciberseguretat", "Modelatge 3D"]),
+            "Coneixes alguna empresa on fer les pràctiques? En cas afirmatiu, indica el nom de la persona de contacte i de l'empresa": "",
+            "T'agradaria estar a la borsa de treball del centre?": random.choice(["Sí", "Sí", "No"]),
+        }
+        for k, val in v.items():
+            ws.cell(r, cap[k], val)
+        forms[a["id"]] = True
+        r += 1
+
+    # --- Pestanyes dels cicles: alumnat, pràctica i seguiment mensual
+    files_cicle = {}
+    for a in sorted(t["Alumnes"], key=lambda a: (a["grup"], a["cognoms"], a["nom"])):
+        files_cicle.setdefault(FULL_CICLE[a["cicle"]], []).append(a)
+    for nom_full, llista in files_cicle.items():
+        ws = wb[nom_full]
+        ws.cell(2, 10, nom_full)  # títol de la pestanya (a la plantilla posa DAWe a totes)
+        cap = capcalera(ws, 3)
+        col_id = ws.max_column + 1
+        ws.cell(3, col_id, "ID portal").font = Font(bold=True)
+        for r, a in enumerate(llista, 4):
+            p = practica.get(a["id"])
+            v = {
+                "Dossier": random.random() < 0.8, "Repeteix": random.random() < 0.05, "Abandona": bool(p and p["estat"] == "Cancel·lada"),
+                "Digital": random.random() < 0.9, "Alumne 2º": True, "Info alum": a["id"] in forms, "DOCs DIG": random.random() < 0.7,
+                "Alta SBID": bool(p) and random.random() < 0.85,
+                "Estat": p["modalitat"].replace("Formació en empresa", "FCT").replace("Dual intensiva", "Dual Intensiva") if p else "Sense empresa",
+                "Alumne": f"{a['nom']} {a['cognoms']}", "Correu": a["email"], "Grup": a["grup"],
+                "Formulari": a["email"] if a["id"] in forms else "", "RAs1 No Sup.": random.choice([0, 0, 0, 1, 2]),
+                "RAs2 No Sup.": random.choice([0, 0, 0, 1]), "Nota": round(random.uniform(5, 9.8), 2), "Faltes": random.randint(0, 25),
+                "Tutors": tutor[a["tutor_centre_id"]]["nom"], "Supera fi": False,
+            }
+            if p:
+                e = empresa[p["empresa_id"]]
+                te = tutor[p["tutor_empresa_id"]]
+                v.update({"Empresa": e["nom"], "NIF": e["cif"], "Tutor empresa": te["nom"], "Tlf. Tutor": te["telefon"], "Correu Tutor": te["email"],
+                          "Data inici": a_data(p["data_inici"]), "Data fi": a_data(p["data_fi"])})
+                inici = a_data(p["data_inici"])
+                for i, mes in enumerate(MESOS):
+                    any_mes, num_mes = (2026, 9 + i) if i < 4 else (2027, i - 3)
+                    if date(any_mes, num_mes, 1) > AVUI or date(any_mes, num_mes, 28) < inici:
+                        continue
+                    v[f"{mes} A"] = random.choices(["F", "P", "A"], weights=[8, 1, 1])[0]
+                    v[f"{mes} T"] = random.choices(["F", "P", "A"], weights=[7, 2, 1])[0]
+            for k, val in v.items():
+                ws.cell(r, cap[k], val)
+            ws.cell(r, col_id, a["id"])
+
+    # --- Pestanyes pròpies del portal
+    for x in t["Interaccions"]:
+        x["autor_id"] = id_tutor.get(x["autor_id"], x["autor_id"])
+    for x in t["Seguiments"]:
+        x["practica_id"] = id_practica[x["practica_id"]]
+        x["autor_id"] = id_tutor.get(x["autor_id"], x["autor_id"])
+    for u in t["Usuaris"]:
+        if u["rol"] == "tutor_empresa":
+            u["ref_id"] = id_tutor[u["ref_id"]]
+    camps_crm = ["id", "sector", "places", "conveni_estat", "conveni_num", "conveni_vigencia", "valoracio", "web", "descripcio",
+                 "etapa_crm", "origen", "responsable_id", "proper_contacte"]
+    for e in t["Empreses"]:
+        e["responsable_id"] = id_tutor.get(e["responsable_id"], e["responsable_id"])
+    full_simple(wb, "Ofertes", t["Ofertes"], list(t["Ofertes"][0]))
+    full_simple(wb, "Candidatures", t["Candidatures"], list(t["Candidatures"][0]))
+    full_simple(wb, "Usuaris", t["Usuaris"], ["id", "email", "rol", "ref_id", "nom", "estat", "data_alta", "contrasenya"])
+    full_simple(wb, "Interaccions", t["Interaccions"], list(t["Interaccions"][0]))
+    full_simple(wb, "Seguiments", t["Seguiments"], list(t["Seguiments"][0]))
+    full_simple(wb, "Portal_Empreses", t["Empreses"], camps_crm)
+    full_simple(wb, "Portal_Practiques", [dict(p, id=id_practica[p["id"]]) for p in t["Practiques"]],
+                ["id", "hores_totals", "hores_fetes", "horari", "presencialitat", "nota_empresa", "nota_final"])
+    full_simple(wb, "Portal_Alumnes", [a for a in t["Alumnes"] if a["observacions"]], ["id", "cv_url", "observacions", "curs"])
+    desti = ARREL / "data" / "GestITB_Practiques.xlsx"
+    wb.save(desti)
+
+    # Còpia incrustada (per obrir index.html sense servidor): el llibre com a {pestanya: [[valors]]}
+    wb2 = load_workbook(desti)
+    llibre = {}
+    for ws in wb2.worksheets:
+        files = []
+        for fila in ws.iter_rows(values_only=True):
+            out = []
+            for v in fila:
+                if isinstance(v, datetime):
+                    v = v.strftime("%Y-%m-%d %H:%M") if (v.hour or v.minute) else v.strftime("%Y-%m-%d")
+                elif isinstance(v, date):
+                    v = v.isoformat()
+                elif isinstance(v, str) and v.startswith("="):
+                    v = ""
+                elif v is None:
+                    v = ""
+                out.append(v)
+            files.append(out)
+        llibre[ws.title] = files
     with open(ARREL / "js" / "dades-demo.js", "w", encoding="utf-8") as f:
-        f.write("// Generat per scripts/generar_dades.py. Dades inventades.\n")
-        f.write("window.DADES_DEMO = " + json.dumps(taules, ensure_ascii=False, indent=0) + ";\n")
-
-    # Llibre Excel per a Google Drive
-    wb = Workbook()
-    wb.remove(wb.active)
-    for nom, files in taules.items():
-        cols = list(files[0])
-        cols = [c for c in cols if c == "id"] + [c for c in cols if c != "id"]
-        ws = wb.create_sheet(nom)
-        ws.append(cols)
-        for c in ws[1]:
-            c.font = Font(bold=True, color="FFFFFF")
-            c.fill = PatternFill("solid", fgColor="1B64BE")
-        for fila in files:
-            ws.append([fila[c] for c in cols])
-        for i, c in enumerate(cols, 1):
-            ample = max(len(str(c)), *(len(str(fl[c])) for fl in files))
-            ws.column_dimensions[ws.cell(1, i).column_letter].width = min(ample + 2, 50)
-        ws.freeze_panes = "A2"
-    wb.save(ARREL / "data" / "GestITB_Practiques.xlsx")
-    for nom, files in taules.items():
-        print(f"{nom}: {len(files)} files")
+        f.write("// Generat per scripts/generar_dades.py. Dades inventades en el format del full de coordinació.\n")
+        f.write("window.LLIBRE_DEMO = " + json.dumps(llibre, ensure_ascii=False, separators=(",", ":")) + ";\n")
+    for nom in wb2.sheetnames:
+        print(f"{nom}: {wb2[nom].max_row} files")
 
 
 if __name__ == "__main__":

@@ -24,6 +24,12 @@ var Regles = (function () {
   // Camps que cada perfil pot veure d'altres taules
   var CAMPS_EMPRESA_PUBLICS = ['id', 'nom', 'sector', 'poblacio', 'adreca', 'web', 'descripcio'];
   var CAMPS_ALUMNE_PER_EMPRESA = ['id', 'nom', 'cognoms', 'email', 'telefon', 'cicle', 'grup', 'curs', 'cv_url'];
+  var CAMPS_ALUMNE_PER_TUTOR = CAMPS_ALUMNE_PER_EMPRESA.concat(['modalitat', 'tutor_centre_id', 'formulari_complet', 'mail_personal',
+    'tipus_practiques', 'nivell_catala', 'nivell_castella', 'nivell_angles', 'altres_idiomes', 'desplacament', 'tasques', 'empresa_coneguda',
+    'dossier', 'repeteix', 'abandona', 'digital', 'alumne_2n', 'info_alum', 'docs_dig', 'alta_sbid', 'ras1', 'ras2', 'nota', 'faltes',
+    'projecte_empresa', 'projecte_nom', 'contactes_empresa']);
+  ['set', 'oct', 'nov', 'des', 'gen', 'feb', 'mar', 'abr', 'mai', 'jun', 'jul'].forEach(function (m) { CAMPS_ALUMNE_PER_TUTOR.push('seg_' + m + '_a', 'seg_' + m + '_t'); });
+  var CAMPS_SEGUIMENT_MENSUAL = CAMPS_ALUMNE_PER_TUTOR.filter(function (c) { return c.indexOf('seg_') === 0; });
   var CAMPS_TUTOR_PUBLICS = ['id', 'nom', 'tipus', 'email', 'telefon', 'empresa_id', 'departament'];
   var CAMPS_CANDIDATURA_PER_ALUMNE = ['id', 'oferta_id', 'alumne_id', 'data', 'estat', 'missatge', 'entrevista_data', 'entrevista_lloc', 'motiu_rebuig', 'data_actualitzacio'];
 
@@ -58,9 +64,10 @@ var Regles = (function () {
 
   function nouId(tot, taula) {
     var max = 0;
+    var patro = new RegExp('^' + (PREFIXOS[taula] || 'X') + '(\\d+)$');
     (tot[taula] || []).forEach(function (f) {
-      var n = parseInt(String(f.id).replace(/\D/g, ''), 10);
-      if (n > max) max = n;
+      var m = patro.exec(String(f.id));
+      if (m && Number(m[1]) > max) max = Number(m[1]);
     });
     var n = String(max + 1);
     while (n.length < (AMPLADES[taula] || 3)) n = '0' + n;
@@ -81,7 +88,7 @@ var Regles = (function () {
     }
     var a = (tot.Alumnes || []).filter(function (x) { return norm(x.email) === email; })[0];
     if (a) { u.rol = 'alumne'; u.ref_id = a.id; u.nom = a.nom + ' ' + a.cognoms; return u; }
-    var t = (tot.Tutors || []).filter(function (x) { return x.tipus === 'Empresa' && norm(x.email) === email; })[0];
+    var t = (tot.Tutors || []).filter(function (x) { return norm(x.email) === email; })[0];
     if (t) { u.rol = 'tutor_empresa'; u.ref_id = t.id; u.nom = t.nom; return u; }
     return u;
   }
@@ -135,19 +142,29 @@ var Regles = (function () {
     if (u.rol === 'tutor_empresa') {
       var tutor = perId(tot.Tutors, u.ref_id);
       if (!tutor) return v;
-      v.Practiques = tot.Practiques.filter(function (p) { return p.tutor_empresa_id === tutor.id; });
+      // Tutor/a de l'institut (pestanya Tutors): el seu alumnat. Tutor/a d'empresa: les pràctiques que tutoritza.
+      var meus = {};
+      tot.Alumnes.forEach(function (a) { if (a.tutor_centre_id === tutor.id) meus[a.id] = true; });
+      v.Practiques = tot.Practiques.filter(function (p) { return p.tutor_empresa_id === tutor.id || p.tutor_centre_id === tutor.id || meus[p.alumne_id]; });
+      v.Practiques.forEach(function (p) { meus[p.alumne_id] = true; });
       var pIds3 = ids(v.Practiques, 'id');
       v.Seguiments = tot.Seguiments.filter(function (s) { return pIds3[s.practica_id]; });
       v.Documents = tot.Documents.filter(function (d) { return pIds3[d.practica_id]; });
-      // Ofertes de la seva empresa i estat de les candidatures (només lectura, sense notes internes)
-      v.Ofertes = tot.Ofertes.filter(function (o) { return o.empresa_id === tutor.empresa_id; });
-      var oIds2 = ids(v.Ofertes, 'id');
-      v.Candidatures = tot.Candidatures.filter(function (c) { return oIds2[c.oferta_id]; })
-        .map(function (c) { return triar(c, CAMPS_CANDIDATURA_PER_ALUMNE); });
+      // Candidatures del seu alumnat i de les ofertes de la seva empresa (només lectura, sense notes internes)
+      v.Candidatures = tot.Candidatures.filter(function (c) {
+        var o = perId(tot.Ofertes, c.oferta_id);
+        return meus[c.alumne_id] || (tutor.empresa_id && o && o.empresa_id === tutor.empresa_id);
+      }).map(function (c) { return triar(c, CAMPS_CANDIDATURA_PER_ALUMNE); });
+      var oIds2 = ids(v.Candidatures, 'oferta_id');
+      v.Ofertes = tot.Ofertes.filter(function (o) { return oIds2[o.id] || (tutor.empresa_id && o.empresa_id === tutor.empresa_id); })
+        .map(function (o) { var c = copia(o); delete c.notificada; return c; });
       var aIds2 = ids(v.Practiques.concat(v.Candidatures), 'alumne_id');
-      v.Alumnes = tot.Alumnes.filter(function (a) { return aIds2[a.id]; }).map(function (a) { return triar(a, CAMPS_ALUMNE_PER_EMPRESA); });
-      v.Empreses = tot.Empreses.filter(function (e) { return e.id === tutor.empresa_id; }).map(function (e) { return triar(e, CAMPS_EMPRESA_PUBLICS); });
+      v.Alumnes = tot.Alumnes.filter(function (a) { return aIds2[a.id] || meus[a.id]; })
+        .map(function (a) { return triar(a, meus[a.id] ? CAMPS_ALUMNE_PER_TUTOR : CAMPS_ALUMNE_PER_EMPRESA); });
+      var eIds2 = ids(v.Ofertes.concat(v.Practiques), 'empresa_id'); eIds2[tutor.empresa_id] = true;
+      v.Empreses = tot.Empreses.filter(function (e) { return eIds2[e.id]; }).map(function (e) { return triar(e, CAMPS_EMPRESA_PUBLICS); });
       var tIds2 = ids(v.Practiques, 'tutor_centre_id'); tIds2[tutor.id] = true;
+      v.Practiques.forEach(function (p) { tIds2[p.tutor_empresa_id] = true; });
       v.Tutors = tot.Tutors.filter(function (t) { return tIds2[t.id]; }).map(function (t) { return triar(t, CAMPS_TUTOR_PUBLICS); });
       return v;
     }
@@ -176,6 +193,8 @@ var Regles = (function () {
     var existent = fila.id ? perId(tot[taula], fila.id) : null;
     if (fila.id && !existent && u.rol !== 'admin') throw error('No existeix el registre');
     var base = existent ? copia(existent) : {};
+    fila = copia(fila);
+    Object.keys(fila).forEach(function (k) { if (k.charAt(0) === '_') delete fila[k]; }); // camps interns (fila de l'Excel...)
     if (taula === 'Usuaris') { fila = copia(fila); delete fila.contrasenya; delete fila.te_contrasenya; } // la contrasenya només es canvia amb autoritzarContrasenya
     var aplicar = function (camps) { camps.forEach(function (c) { if (fila[c] !== undefined) base[c] = text(fila[c]); }); return base; };
 
@@ -198,6 +217,7 @@ var Regles = (function () {
           base.data_actualitzacio = avuiIso();
           return base;
         }
+        if (jo.formulari_complet !== 'Sí') throw error("Abans d'apuntar-te a una oferta has d'omplir el formulari de pràctiques de l'alumnat");
         var oferta = perId(tot.Ofertes, fila.oferta_id);
         if (!oferta || oferta.estat !== 'Publicada') throw error("L'oferta no està oberta");
         if (oferta.data_limit && oferta.data_limit < avuiIso()) throw error("El termini d'inscripció d'aquesta oferta ha acabat");
@@ -207,16 +227,13 @@ var Regles = (function () {
         return { oferta_id: oferta.id, alumne_id: jo.id, data: avuiIso(), estat: 'Enviada', missatge: text(fila.missatge), notes_empresa: '',
           entrevista_data: '', entrevista_lloc: '', motiu_rebuig: '', data_actualitzacio: avuiIso() };
       }
-      if (taula === 'Alumnes' && existent && existent.id === jo.id) return aplicar(['telefon', 'cv_url']);
+      if (taula === 'Alumnes' && existent && existent.id === jo.id) return aplicar(['cv_url']);
       throw error('No tens permís per fer aquesta acció');
     }
 
     if (u.rol === 'empresa') {
       var emp = perId(tot.Empreses, u.ref_id);
       if (!emp) throw error("No s'ha trobat l'empresa");
-      if (taula === 'Empreses' && existent && existent.id === emp.id) {
-        return aplicar(['nom', 'cif', 'sector', 'adreca', 'poblacio', 'contacte', 'telefon', 'web', 'places', 'descripcio']);
-      }
       if (taula === 'Ofertes') {
         if (existent && existent.empresa_id !== emp.id) throw error("No és una oferta de la teva empresa");
         aplicar(['titol', 'descripcio', 'cicles', 'places', 'data_inici', 'data_fi', 'horari', 'presencialitat', 'ubicacio', 'estat', 'data_limit']);
@@ -236,7 +253,7 @@ var Regles = (function () {
       }
       if (taula === 'Tutors') {
         if (existent && existent.empresa_id !== emp.id) throw error('Aquest tutor/a no és de la teva empresa');
-        aplicar(['nom', 'email', 'telefon', 'departament']);
+        aplicar(['nom', 'email', 'telefon', 'carrec']);
         base.tipus = 'Empresa'; base.empresa_id = emp.id;
         if (!text(base.nom).trim() || !text(base.email).trim()) throw error('Indica el nom i el correu (compte de Google) del tutor/a');
         return base;
@@ -245,17 +262,34 @@ var Regles = (function () {
     }
 
     if (u.rol === 'tutor_empresa') {
-      if (taula === 'Practiques' && existent && existent.tutor_empresa_id === u.ref_id) {
+      var esMeva = function (p) {
+        if (!p) return false;
+        var al = perId(tot.Alumnes, p.alumne_id);
+        return p.tutor_empresa_id === u.ref_id || p.tutor_centre_id === u.ref_id || (al && al.tutor_centre_id === u.ref_id);
+      };
+      if (taula === 'Practiques' && existent && esMeva(existent)) {
         var h = Number(fila.hores_fetes);
-        if (isNaN(h) || h < 0 || h > Number(existent.hores_totals || 0)) throw error('Les hores fetes han de ser entre 0 i ' + existent.hores_totals);
+        var max = Number(existent.hores_totals || 0);
+        if (isNaN(h) || h < 0 || (max && h > max)) throw error('Les hores fetes han de ser entre 0 i ' + (max || 'el total'));
         base.hores_fetes = String(h);
+        return base;
+      }
+      if (taula === 'Alumnes' && existent && existent.tutor_centre_id === u.ref_id) {
+        // Seguiment mensual de la pestanya del cicle (F fet, P pendent, A avisat)
+        CAMPS_SEGUIMENT_MENSUAL.forEach(function (c) {
+          if (fila[c] === undefined) return;
+          var val = text(fila[c]).toUpperCase();
+          if (['', 'F', 'P', 'A'].indexOf(val) === -1) throw error('Els valors del seguiment són F, P o A');
+          base[c] = val;
+        });
         return base;
       }
       if (taula === 'Seguiments' && !existent) {
         var p = perId(tot.Practiques, fila.practica_id);
-        if (!p || p.tutor_empresa_id !== u.ref_id) throw error("No ets tutor/a d'aquesta pràctica");
+        if (!esMeva(p)) throw error("No ets tutor/a d'aquesta pràctica");
         if (!text(fila.resum).trim()) throw error('Escriu un resum');
-        return { practica_id: p.id, data: text(fila.data) || avuiIso(), tipus: "Informe del tutor/a d'empresa", autor_id: u.ref_id,
+        var tu = perId(tot.Tutors, u.ref_id) || {};
+        return { practica_id: p.id, data: text(fila.data) || avuiIso(), tipus: tu.tipus === 'Centre' ? 'Seguiment del tutor/a' : "Informe del tutor/a d'empresa", autor_id: u.ref_id,
           resum: text(fila.resum), incidencia: fila.incidencia === 'Sí' ? 'Sí' : 'No', incidencia_resolta: fila.incidencia === 'Sí' ? 'No' : '', propera_accio: text(fila.propera_accio) };
       }
       throw error('No tens permís per fer aquesta acció');
@@ -281,21 +315,24 @@ var Regles = (function () {
   }
 
   /** Alta d'una empresa des del portal. Retorna les files a crear. */
+  /**
+   * Una empresa demana accés al portal. L'empresa ha de ser a import_empresa (formulari d'empreses):
+   * es busca pel CIF/NIF. Retorna l'usuari a crear (queda Pendent fins que coordinació el valida).
+   */
   function registrarEmpresa(tot, email, dades) {
     email = norm(email);
     var u = resoldreUsuari(tot, email);
     if (u.rol !== 'sense_registre') throw error('Aquest compte ja està registrat');
-    if (!text(dades.nom).trim()) throw error("Indica el nom de l'empresa");
-    var empresa = {
-      id: nouId(tot, 'Empreses'), nom: text(dades.nom).trim(), cif: text(dades.cif), sector: text(dades.sector),
-      adreca: text(dades.adreca), poblacio: text(dades.poblacio), contacte: text(dades.contacte), email: email,
-      telefon: text(dades.telefon), places: text(dades.places || '0'), conveni_estat: 'Sense conveni', conveni_num: '',
-      conveni_vigencia: '', valoracio: '', web: text(dades.web), descripcio: text(dades.descripcio),
-      etapa_crm: 'Interessada', origen: 'Alta des del portal', responsable_id: '', proper_contacte: avuiIso(),
-      data_alta: avuiIso(), observacions: 'Alta sol·licitada des del portal',
-    };
-    var usuari = { id: nouId(tot, 'Usuaris'), email: email, rol: 'empresa', ref_id: empresa.id, nom: empresa.nom, estat: 'Pendent', data_alta: avuiIso() };
-    return { empresa: empresa, usuari: usuari };
+    var clau = function (v) { return text(v).toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+    var cif = clau(dades.cif);
+    if (!cif) throw error("Indica el CIF/NIF de l'empresa");
+    var empresa = (tot.Empreses || []).filter(function (e) { return e._origen === 'institut' && clau(e.cif) === cif; })[0];
+    if (!empresa) throw error("No trobem cap empresa amb aquest CIF/NIF. Primer cal omplir el formulari d'empreses; quan coordinació el tingui, podreu demanar l'accés.");
+    if ((tot.Usuaris || []).some(function (x) { return x.rol === 'empresa' && x.ref_id === empresa.id && x.estat !== 'Bloquejat'; })) {
+      throw error("Aquesta empresa ja té un compte al portal. Contacteu amb coordinació si necessiteu un altre accés.");
+    }
+    var nom = text(dades.contacte).trim();
+    return { usuari: { id: nouId(tot, 'Usuaris'), email: email, rol: 'empresa', ref_id: empresa.id, nom: empresa.nom + (nom ? ' (' + nom + ')' : ''), estat: 'Pendent', data_alta: avuiIso() } };
   }
 
   // ---------- Contrasenyes ----------

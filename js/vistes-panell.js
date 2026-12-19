@@ -180,9 +180,16 @@ window.Vistes = window.Vistes || {};
           ${demo ? `<label class="boton secundario">Carrega un altre xlsx<input type="file" id="f-xlsx" accept=".xlsx,.xls,.ods" hidden></label>
           <button type="button" class="boton secundario peligro" id="b-restableix">Torna a les dades de mostra</button>` : ''}
         </div>`)}
-      ${C.tarjeta('Pestanyes del full', `<p class="tenue">El fitxer ha de tenir aquestes pestanyes (la primera fila de cada una són els noms de columna):</p>
-        <table class="tabla"><thead><tr><th>Pestanya</th><th class="num">Files</th></tr></thead><tbody>
-        ${Regles.TAULES.map((t) => `<tr><td>${esc(t)}</td><td class="num">${D.taula(t).length}</td></tr>`).join('')}</tbody></table>`)}`;
+      ${C.tarjeta('Pestanyes del full de coordinació', `<p class="tenue">Les pestanyes de l'institut es llegeixen pel nom de la columna (es poden reordenar). El portal hi escriu respectant el format i només afegeix la columna «ID portal» (i «Correu» a Tutors).</p>
+        <table class="tabla"><thead><tr><th>Pestanya</th><th>Què hi ha</th><th class="num">Registres</th></tr></thead><tbody>
+        ${[
+          ['import_empresa', "Empreses (formulari d'empreses). Només lectura.", D.taula('Empreses').filter((e) => e._origen === 'institut').length],
+          ['form_alumnat', "Formulari obligatori de l'alumnat. Només lectura.", D.taula('Alumnes').filter((a) => a.form_data).length],
+          ['Tutors', "Tutors de pràctiques de l'institut", D.tutorsCentre().length],
+          ...Llibre.CICLES.map((c) => [Llibre.FULLS_CICLE[c.codi], `Alumnat de ${c.codi}: pràctica i seguiment mensual`, D.taula('Alumnes').filter((a) => a.cicle === c.codi).length]),
+          ['Ofertes, Candidatures, Usuaris, Interaccions, Seguiments', 'Pestanyes pròpies del portal', ''],
+          ['Portal_Empreses, Portal_Alumnes, Portal_Practiques, Portal_Tutors', "Camps del portal sense columna a l'Excel (CRM, hores, CV…)", ''],
+        ].map(([f, q, n]) => `<tr><td><strong>${esc(f)}</strong></td><td>${esc(q)}</td><td class="num">${n}</td></tr>`).join('')}</tbody></table>`)}`;
     el.querySelector('#b-exporta').onclick = () => D.exportarXlsx();
     if (demo) {
       el.querySelector('#f-xlsx').onchange = async (ev) => {
@@ -243,38 +250,20 @@ window.Vistes = window.Vistes || {};
     if (!e) { el.innerHTML = '<p>No s\'han trobat les dades de l\'empresa.</p>'; return; }
     const tutors = D.taula('Tutors').filter((t) => t.empresa_id === e.id);
     const pendent = D.usuari.pendent;
+    const mail = (m) => (m ? `<a href="mailto:${esc(m)}">${esc(m)}</a>` : '');
     el.innerHTML = `
-      ${pendent ? `<div class="nota nota-aviso"><strong>Alta pendent de validació.</strong> Coordinació revisarà les vostres dades i us avisarà. Mentrestant podeu completar-les.</div>` : ''}
+      ${pendent ? `<div class="nota nota-aviso"><strong>Accés pendent de validació.</strong> Coordinació revisarà la vostra sol·licitud i us avisarà.</div>` : ''}
+      <p class="tenue">Aquestes són les dades que ens vau enviar amb el formulari d'empreses. Si cal canviar-ne alguna, contacteu amb coordinació de pràctiques.</p>
       <div class="rejilla-2">
         ${C.tarjeta("Dades de l'empresa", C.ficha([
-          ['Nom', esc(e.nom)], ['CIF', esc(e.cif)], ['Sector', esc(e.sector)], ['Adreça', esc([e.adreca, e.poblacio].filter(Boolean).join(', '))],
-          ['Persona de contacte', esc(e.contacte)], ['Correu del compte', esc(e.email)], ['Telèfon', esc(e.telefon)], ['Web', esc(e.web)],
-          ['Places que oferiu', esc(e.places)], ['Descripció', esc(e.descripcio)],
-          ['Conveni amb el centre', C.chip(e.conveni_estat || 'Sense conveni')],
-        ]), '<button type="button" class="boton mini" id="b-edita">Actualitza les dades</button>')}
-        ${pendent ? '' : C.tarjeta("Tutors d'empresa", `<p class="tenue">Cada tutor/a entra al portal amb el seu compte de Google per fer el seguiment de l'alumnat.</p>
-          ${tutors.length ? `<ul class="lista">${tutors.map((t) => `<li><a href="#" data-tutor="${t.id}">${esc(t.nom)}</a> <small class="tenue">${esc([t.email, t.telefon].filter(Boolean).join(' · '))}</small></li>`).join('')}</ul>` : '<p class="tenue">Encara no heu afegit cap tutor/a.</p>'}`, '<button type="button" class="boton mini" id="b-tutor">+ Afegeix tutor/a</button>')}
+          ['Nom', esc(e.nom)], ['CIF/NIF', esc(e.cif)], ['Tipus', esc(e.tipus)],
+          ['Adreça', esc([e.adreca, e.codi_postal, e.poblacio].filter(Boolean).join(', '))], ['Telèfon', esc(e.telefon)], ['Codi CCAE', esc(e.ccae)],
+          ['Persona de contacte', esc(e.contacte) + (e.email ? `<br>${mail(e.email)}` : '')],
+          ['Responsable', esc([e.resp_nom, e.resp_carrec].filter(Boolean).join(' · ')) + (e.resp_email ? `<br>${mail(e.resp_email)}` : '')],
+          ['Tutor/a', esc([e.tutor_nom, e.tutor_carrec].filter(Boolean).join(' · ')) + (e.tutor_email ? `<br>${mail(e.tutor_email)}` : '')],
+          ['Observacions', esc(e.observacions)],
+        ]))}
+        ${pendent ? '' : C.tarjeta("Tutors d'empresa", `${tutors.length ? `<ul class="lista">${tutors.map((t) => `<li><strong>${esc(t.nom)}</strong> <small class="tenue">${esc([t.email, t.telefon].filter(Boolean).join(' · '))}</small></li>`).join('')}</ul>` : '<p class="tenue">No hi ha tutors registrats.</p>'}`)}
       </div>`;
-    el.querySelector('#b-edita').onclick = () => C.formulario({
-      titulo: "Dades de l'empresa",
-      valores: e,
-      campos: [
-        { clave: 'nom', titulo: 'Nom', requerido: true, completo: true },
-        { clave: 'cif', titulo: 'CIF' },
-        { clave: 'sector', titulo: 'Sector', lista: V.sectors ? V.sectors() : [] },
-        { clave: 'contacte', titulo: 'Persona de contacte' },
-        { clave: 'telefon', titulo: 'Telèfon', tipo: 'tel' },
-        { clave: 'adreca', titulo: 'Adreça' },
-        { clave: 'poblacio', titulo: 'Població' },
-        { clave: 'web', titulo: 'Web', tipo: 'url' },
-        { clave: 'places', titulo: 'Places que oferiu aquest curs', tipo: 'number', min: 0 },
-        { clave: 'descripcio', titulo: "Descripció de l'empresa", tipo: 'textarea', ayuda: "L'alumnat la veurà a les vostres ofertes." },
-      ],
-      alGuardar: async (v) => { await D.desar('Empreses', { id: e.id, ...v }); C.aviso('Dades actualitzades'); App.refrescar(); },
-    });
-    if (!pendent) {
-      el.querySelector('#b-tutor').onclick = () => V.formTutorEmpresa(e);
-      el.querySelectorAll('[data-tutor]').forEach((b) => { b.onclick = (ev) => { ev.preventDefault(); V.formTutorEmpresa(e, D.perId('Tutors', b.dataset.tutor)); }; });
-    }
   };
 })();

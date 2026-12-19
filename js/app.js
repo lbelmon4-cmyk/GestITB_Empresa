@@ -23,7 +23,7 @@ const App = (() => {
       { items: [['dades-empresa', "Dades de l'empresa"]] },
     ],
     tutor_empresa: [
-      { items: [['el-meu-alumnat', 'El meu alumnat'], ['candidatures', 'Candidatures'], ['ofertes', "Ofertes de l'empresa"]] },
+      { items: [['el-meu-alumnat', 'El meu alumnat'], ['candidatures', 'Candidatures'], ['ofertes', 'Ofertes']] },
     ],
   };
 
@@ -179,7 +179,7 @@ const App = (() => {
                 <small class="tenue">${esc(u.email)}</small>
               </button>`).join('')}</div>
           </details>` : ''}
-        <p class="alta-empresa">Sou una empresa i voleu acollir alumnat en pràctiques? <button type="button" class="enlace-boton" id="b-alta">Doneu-vos d'alta</button></p>
+        <p class="alta-empresa">Sou una empresa col·laboradora? <button type="button" class="enlace-boton" id="b-alta">Demaneu accés al portal</button></p>
       </div>`;
     const form = $('form-entrada');
     const pass = $('entrada-contrasenya');
@@ -213,32 +213,23 @@ const App = (() => {
   function formAltaEmpresa(email) {
     const demo = D.mode === 'demo';
     C.formulario({
-      titulo: "Alta d'empresa",
-      intro: email
-        ? `L'alta es farà amb el compte <strong>${esc(email)}</strong>. Coordinació la validarà i, a partir d'aleshores, podreu publicar ofertes i gestionar candidatures.`
-        : `Tria el correu i la contrasenya amb què entrareu al portal. Coordinació validarà l'alta i, a partir d'aleshores, podreu publicar ofertes i gestionar candidatures.${demo ? ' (Mode demostració: podeu fer servir un correu inventat.)' : ''}`,
+      titulo: "Accés per a empreses",
+      intro: `Per demanar accés, l'empresa ha d'haver omplert abans el <strong>formulari d'empreses</strong> de l'institut.${(window.CONFIG || {}).URL_FORMULARI_EMPRESES ? ` <a href="${esc(window.CONFIG.URL_FORMULARI_EMPRESES)}" target="_blank" rel="noopener">Obre el formulari</a>.` : ''}
+        La buscarem pel CIF/NIF. Coordinació validarà l'accés i, a partir d'aleshores, podreu publicar ofertes i gestionar candidatures.${email ? ` Entrareu amb el compte <strong>${esc(email)}</strong>.` : ''}${demo ? ' (Mode demostració: prova amb el CIF d\'una empresa de la llista que encara no tingui compte, i un correu inventat.)' : ''}`,
       campos: [
+        { clave: 'cif', titulo: "CIF/NIF de l'empresa", requerido: true },
+        { clave: 'contacte', titulo: 'Nom de qui demana l\'accés', requerido: true },
         ...(email ? [] : [
           { clave: '_email', titulo: 'Correu (serà el vostre usuari)', tipo: 'email', requerido: true },
           { clave: '_contrasenya', titulo: `Contrasenya (mínim ${Regles.LONGITUD_MIN_CONTRASENYA} caràcters)`, tipo: 'password', requerido: true },
         ]),
-        { clave: 'nom', titulo: "Nom de l'empresa", requerido: true, completo: true },
-        { clave: 'cif', titulo: 'CIF' },
-        { clave: 'sector', titulo: 'Sector', lista: V.sectors ? V.sectors() : [] },
-        { clave: 'contacte', titulo: 'Persona de contacte', requerido: true },
-        { clave: 'telefon', titulo: 'Telèfon', tipo: 'tel' },
-        { clave: 'adreca', titulo: 'Adreça' },
-        { clave: 'poblacio', titulo: 'Població' },
-        { clave: 'web', titulo: 'Web', tipo: 'url' },
-        { clave: 'places', titulo: 'Places que podríeu oferir', tipo: 'number', min: 0 },
-        { clave: 'descripcio', titulo: "Què fa l'empresa?", tipo: 'textarea' },
       ],
       textoGuardar: "Sol·licita l'alta",
       alGuardar: async (v) => {
         const { _email, _contrasenya, ...dades } = v;
         if (email) await D.registrarEmpresa(dades, email);
         else await D.registrarEmpresa(dades, _email, _contrasenya);
-        C.aviso("Alta sol·licitada. Coordinació la revisarà aviat.");
+        C.aviso("Accés sol·licitat. Coordinació el revisarà aviat.");
         location.hash = '';
         muntarApp();
       },

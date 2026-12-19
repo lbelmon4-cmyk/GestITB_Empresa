@@ -189,7 +189,7 @@ const C = (() => {
       } else if (c.tipo === 'textarea') {
         control = `<textarea id="${id}" name="${c.clave}" rows="3" ${req}>${esc(val)}</textarea>`;
       } else {
-        control = `<input id="${id}" name="${c.clave}" type="${c.tipo || 'text'}" value="${esc(c.tipo === 'date' ? U.iso(val) : val)}" ${req} ${c.min !== undefined ? `min="${c.min}"` : ''} ${c.max !== undefined ? `max="${c.max}"` : ''} ${c.lista ? `list="${id}-lista"` : ''}>`
+        control = `<input id="${id}" name="${c.clave}" type="${c.tipo || 'text'}" value="${esc(c.tipo === 'date' ? U.iso(val) : val)}" ${req} ${c.min !== undefined ? `min="${c.min}"` : ''} ${c.max !== undefined ? `max="${c.max}"` : ''} ${c.tipo === 'number' ? `step="${c.step || 'any'}"` : ''} ${c.lista ? `list="${id}-lista"` : ''}>`
           + (c.lista ? `<datalist id="${id}-lista">${c.lista.map((o) => `<option value="${esc(o)}">`).join('')}</datalist>` : '');
       }
       const etiqueta = c.tipo === 'checks' ? 'fieldset' : 'label';
