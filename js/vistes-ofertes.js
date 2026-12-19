@@ -177,7 +177,7 @@ window.Vistes = window.Vistes || {};
       return V.formPractica(null, {
         alumne_id: c.alumne_id, empresa_id: o.empresa_id, tutor_centre_id: a.tutor_centre_id, tutor_empresa_id: tutorEmp ? tutorEmp.id : '',
         data_inici: o.data_inici, data_fi: o.data_fi, horari: o.horari, presencialitat: o.presencialitat,
-        modalitat: 'Formació en empresa', hores_totals: 400, hores_fetes: 0, estat: "Pendent d'inici",
+        modalitat: 'Dual General', hores_totals: 400, hores_fetes: 0, estat: "Pendent d'inici",
       });
     }
   }

@@ -53,6 +53,9 @@ PROSPECTES = [
 ]
 # Alumnat de DAW: 5 fent pràctiques, 2 pendents d'iniciar-les i 3 cercant (amb candidatures a ofertes)
 TRAMS_ALUMNAT = ["en_curs"] * 5 + ["pendent"] * 2 + ["cercant"] * 3
+# Estat de cada alumne/a (columna «Estat»), en el mateix ordre
+ESTATS_ALUMNAT = ["Dual Intensiva", "Dual General", "Dual General - Projecte Innovació", "Dual General", "Dual General - Erasmus+",
+                  "Dual Intensiva", "Dual General", "Pendent", "Pendent NUSS", "Pendent"]
 ETAPES = ["Identificada", "Contactada", "Interessada", "Negociant conveni", "Col·laboradora", "Descartada"]
 ORIGENS = ["Antic alumne", "Fira d'empreses", "LinkedIn", "Recomanació", "Borsa de treball", "L'empresa ens va contactar"]
 POBLACIONS = ["Barcelona", "Barcelona", "Barcelona", "L'Hospitalet", "Badalona", "Sabadell", "Terrassa",
@@ -176,7 +179,7 @@ def main():
             "id": f"A{k:03d}", "nom": nom, "cognoms": f"{c1} {c2}", "dni": dni(),
             "email": f"{slug(nom)}.{slug(c1)}{k}@alumnes.itb.cat", "telefon": tel(),
             "cicle": cicle, "grup": random.choice(grups[cicle]), "curs": "2026-2027",
-            "tutor_centre_id": tutor_cicle[cicle][0 if k <= 6 else 1],
+            "tutor_centre_id": tutor_cicle[cicle][0 if k <= 6 else 1], "estat_full": ESTATS_ALUMNAT[k - 1],
             "data_naixement": iso(date(random.randint(2000, 2007), random.randint(1, 12), random.randint(1, 28))),
             "cv_url": "",
             "observacions": random.choice(["", "", "", "", "Necessita empresa a prop de Sabadell", "Busca horari de tarda",
@@ -214,7 +217,7 @@ def main():
         tutor_emp = next(t for t in tutors if t["empresa_id"] == e["id"])
         p = {
             "id": f"P{len(practiques) + 1:03d}", "alumne_id": a["id"], "empresa_id": e["id"], "tutor_centre_id": a["tutor_centre_id"],
-            "tutor_empresa_id": tutor_emp["id"], "modalitat": random.choice(["Formació en empresa", "Formació en empresa", "Dual intensiva"]),
+            "tutor_empresa_id": tutor_emp["id"], "modalitat": a["estat_full"],
             "data_inici": iso(ini), "data_fi": iso(fi), "hores_totals": hores, "hores_fetes": fetes,
             "horari": random.choice(["Dl-Dv 9:00-14:00", "Dl-Dv 8:00-15:00", "Dl-Dj 15:00-20:00", "Dl-Dv 9:00-13:00 + 15:00-17:00"]),
             "presencialitat": random.choice(["Presencial", "Presencial", "Híbrida", "Remota"]), "estat": estat,
@@ -572,7 +575,7 @@ def exportar_format_institut(t, tutor_demo):
                 "Dossier": random.random() < 0.8, "Repeteix": random.random() < 0.05, "Abandona": bool(p and p["estat"] == "Cancel·lada"),
                 "Digital": random.random() < 0.9, "Alumne 2º": True, "Info alum": a["id"] in forms, "DOCs DIG": random.random() < 0.7,
                 "Alta SBID": bool(p) and random.random() < 0.85,
-                "Estat": p["modalitat"].replace("Formació en empresa", "FCT").replace("Dual intensiva", "Dual Intensiva") if p else "Sense empresa",
+                "Estat": a["estat_full"],
                 "Alumne": f"{a['nom']} {a['cognoms']}", "Correu": a["email"], "Grup": a["grup"],
                 "Formulari": a["email"] if a["id"] in forms else "", "RAs1 No Sup.": random.choice([0, 0, 0, 1, 2]),
                 "RAs2 No Sup.": random.choice([0, 0, 0, 1]), "Nota": round(random.uniform(5, 9.8), 2), "Faltes": random.randint(0, 25),

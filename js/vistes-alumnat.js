@@ -13,7 +13,12 @@ window.Vistes = window.Vistes || {};
   const FLAGS = [['dossier', 'Dossier'], ['repeteix', 'Repeteix'], ['abandona', 'Abandona'], ['digital', 'Digital'], ['alumne_2n', 'Alumne 2n'],
     ['info_alum', 'Info alum'], ['docs_dig', 'DOCs DIG'], ['alta_sbid', 'Alta SBID']];
   V.FLAGS_ALUMNE = FLAGS;
-  const ESTATS_FULL = ['Dual Intensiva', 'Dual General', 'FCT', 'Sense empresa'];
+  // Estats de l'alumne/a (columna «Estat» de la pestanya del cicle)
+  const ESTATS_FULL = ['Pendent', 'Pendent NUSS', 'Dual Intensiva', 'Dual General', 'Dual General - Projecte Innovació',
+    'Dual General - Erasmus+', 'Exempt', 'Renuncia', 'Renuncia Proposta'];
+  V.ESTATS_FULL = ESTATS_FULL;
+  // Desplegable d'estats (si la fila ja en té un altre, també surt perquè no es perdi)
+  const opcionsEstat = (actual) => (actual && !ESTATS_FULL.includes(actual) ? [...ESTATS_FULL, actual] : ESTATS_FULL);
   V.formAlumne = (a) => {
     const nou = !a;
     const valors = { ...(a || {}) };
@@ -27,7 +32,7 @@ window.Vistes = window.Vistes || {};
         { clave: 'email', titulo: 'Correu', tipo: 'email', requerido: true, ayuda: "És el correu amb què l'alumne/a entra al portal i el que es busca a form_alumnat." },
         ...(nou ? [{ clave: 'cicle', titulo: 'Cicle', tipo: 'select', opciones: D.cicles(), requerido: true }] : []),
         { clave: 'grup', titulo: 'Grup' },
-        { clave: 'modalitat', titulo: 'Estat (columna «Estat»)', lista: ESTATS_FULL },
+        { clave: 'modalitat', titulo: 'Estat', tipo: 'select', opciones: opcionsEstat(valors.modalitat) },
         { clave: 'tutor_centre_id', titulo: 'Tutor/a', tipo: 'select', opciones: D.tutorsCentre().map((t) => ({ valor: t.id, texto: t.nom })) },
         { clave: '_flags', titulo: 'Marques', tipo: 'checks', opciones: FLAGS.map(([valor, texto]) => ({ valor, texto })), completo: true },
         { clave: 'ras1', titulo: 'RAs1 no superats', tipo: 'number', min: 0 },
@@ -87,7 +92,7 @@ window.Vistes = window.Vistes || {};
           opciones: [{ valor: '', texto: v0.empresa_id ? '— Tria el tutor/a —' : "— Primer tria l'empresa —" }, ...tutorsDeLEmpresa(v0.empresa_id).map(opcioTutorEmpresa)] },
         { clave: 'data_inici', titulo: "Data d'inici", tipo: 'date' },
         { clave: 'data_fi', titulo: 'Data de fi', tipo: 'date' },
-        { clave: 'modalitat', titulo: 'Estat (columna «Estat»)', lista: ESTATS_FULL },
+        { clave: 'modalitat', titulo: "Estat de l'alumne/a", tipo: 'select', opciones: opcionsEstat(v0.modalitat) },
         { clave: 'estat', titulo: 'Situació', tipo: 'select', opciones: ESTATS_PRACTICA, ayuda: 'Es calcula amb les dates i la marca «Abandona»; canvia-la només per forçar-la.' },
         { clave: 'hores_totals', titulo: 'Hores totals', tipo: 'number', min: 0 },
         { clave: 'hores_fetes', titulo: 'Hores fetes', tipo: 'number', min: 0 },
@@ -180,12 +185,13 @@ window.Vistes = window.Vistes || {};
     // Per defecte, el primer cicle que té alumnat
     if (cicleActiu !== 'Tots' && !cicles.includes(cicleActiu)) cicleActiu = cicles.find((c) => (perCicle[c] || []).length) || cicles[0];
     const files = cicleActiu === 'Tots' ? alumnes : (perCicle[cicleActiu] || []);
-    const comptes = U.agrupar(files, (a) => D.estatAlumne(a.id));
+    const comptes = U.agrupar(files, (a) => a.modalitat || '');
     el.innerHTML = `
       <div class="pestanyes" role="tablist" aria-label="Cicle">
         ${[...cicles, 'Tots'].map((c) => `<button type="button" role="tab" aria-selected="${c === cicleActiu}" class="pestanya ${c === cicleActiu ? 'activa' : ''}" data-cicle="${esc(c)}">${esc(c)} <span class="contador">${c === 'Tots' ? alumnes.length : (perCicle[c] || []).length}</span></button>`).join('')}
       </div>
-      <p class="resum-estats">${D.ESTATS_ALUMNE.map((e) => `${C.chip(e)} <strong>${(comptes[e] || []).length}</strong>`).join(' ')}</p>
+      <p class="resum-estats">${opcionsEstat().concat(Object.keys(comptes).filter((e) => e && !ESTATS_FULL.includes(e))).filter((e) => (comptes[e] || []).length)
+    .map((e) => `${C.chip(e)} <strong>${comptes[e].length}</strong>`).join(' ')}${(comptes[''] || []).length ? ` <span class="tenue">Sense estat</span> <strong>${comptes[''].length}</strong>` : ''}</p>
       <div id="t-alumnat"></div>`;
     el.querySelectorAll('[data-cicle]').forEach((b) => { b.onclick = () => { cicleActiu = b.dataset.cicle; App.refrescar(); }; });
     const pa = (a) => D.practicaActual(a.id);
@@ -197,7 +203,8 @@ window.Vistes = window.Vistes || {};
       ordenInicial: { clave: 'nom', dir: 1 },
       buscar: (a) => `${D.nomAlumne(a)} ${a.email} ${a.grup} ${viva(a) ? D.nomEmpresa(viva(a).empresa_id) : ''}`,
       filtros: [
-        { titulo: 'Estat', valor: (a) => D.estatAlumne(a.id), opciones: D.ESTATS_ALUMNE },
+        { titulo: 'Estat', clave: 'modalitat', opciones: opcionsEstat().concat(U.unicos(files, 'modalitat').filter((e) => e && !ESTATS_FULL.includes(e))) },
+        { titulo: 'Situació', valor: (a) => D.estatAlumne(a.id), opciones: D.ESTATS_ALUMNE },
         { titulo: 'Grup', clave: 'grup', opciones: U.unicos(files, 'grup') },
         { titulo: 'Tutor/a', clave: 'tutor_centre_id', opciones: D.tutorsCentre().map((t) => ({ valor: t.id, texto: t.nom })) },
         { titulo: 'Formulari', valor: (a) => (a.formulari_complet === 'Sí' ? 'Complet' : a.form_data ? 'Incomplet' : 'No omplert'), opciones: ['Complet', 'Incomplet', 'No omplert'] },
@@ -206,7 +213,8 @@ window.Vistes = window.Vistes || {};
       columnas: [
         { clave: 'nom', titulo: 'Nom', html: (a) => `<a href="#/alumne/${a.id}"><strong>${esc(D.nomAlumne(a))}</strong></a>${cicleActiu === 'Tots' ? ` <small class="tenue">${esc(a.cicle)}</small>` : ''}`, texto: (a) => D.nomAlumne(a) },
         { clave: 'email', titulo: 'Correu', html: (a) => `<a href="mailto:${esc(a.email)}">${esc(a.email)}</a>` },
-        { clave: 'estat', titulo: 'Estat actual', html: (a) => C.chip(D.estatAlumne(a.id)), texto: (a) => D.estatAlumne(a.id) },
+        { clave: 'modalitat', titulo: 'Estat', html: (a) => C.chip(a.modalitat), texto: (a) => a.modalitat || '' },
+        { clave: 'situacio', titulo: 'Situació', html: (a) => C.chip(D.estatAlumne(a.id)), texto: (a) => D.estatAlumne(a.id) },
         { clave: 'empresa', titulo: 'Empresa de pràctiques', html: (a) => { const p = viva(a); return p ? (p.empresa_id ? `<a href="#/crm/empresa/${p.empresa_id}">${esc(D.nomEmpresa(p.empresa_id))}</a>` : esc(p.empresa_nom)) : '<span class="tenue">—</span>'; }, texto: (a) => (viva(a) ? viva(a).empresa_nom || D.nomEmpresa(viva(a).empresa_id) : '') },
         { clave: 'tutor', titulo: 'Tutor/a', texto: (a) => D.nomTutor((viva(a) || {}).tutor_centre_id || a.tutor_centre_id) },
         { clave: 'tutor_empresa', titulo: "Tutor/a d'empresa", texto: (a) => (viva(a) ? viva(a).tutor_empresa_nom || D.nomTutor(viva(a).tutor_empresa_id) : '') },
@@ -240,7 +248,7 @@ window.Vistes = window.Vistes || {};
       ${C.ficha(Object.keys(ETIQUETES_FORM).filter((k) => a[k] !== undefined).map((k) => [ETIQUETES_FORM[k], esc(k === 'data_naixement' && a[k] ? U.fmtFecha(a[k]) : a[k])]))}`;
   };
   const fitxaCicle = (a) => C.ficha([
-    ['Correu', `<a href="mailto:${esc(a.email)}">${esc(a.email)}</a>`], ['Cicle i grup', esc(`${a.cicle} · ${a.grup}`)], ['Estat', esc(a.modalitat)],
+    ['Correu', `<a href="mailto:${esc(a.email)}">${esc(a.email)}</a>`], ['Cicle i grup', esc(`${a.cicle} · ${a.grup}`)], ['Estat', C.chip(a.modalitat)],
     ['Tutor/a', esc(D.nomTutor(a.tutor_centre_id))],
     ['Marques', FLAGS.filter(([k]) => a[k] === 'Sí').map(([, t]) => `<span class="marca-full">${esc(t)}</span>`).join(' ') || '<span class="tenue">cap</span>'],
     ['RAs no superats', esc(`RAs1: ${a.ras1 || 0} · RAs2: ${a.ras2 || 0}`)], ['Nota', esc(a.nota)], ['Faltes', esc(a.faltes)],
@@ -261,7 +269,7 @@ window.Vistes = window.Vistes || {};
     el.innerHTML = `
       <p class="migas"><a href="#/alumnat">Alumnat</a> › ${esc(a.cicle)} › ${esc(D.nomAlumne(a))}</p>
       <div class="cabecera-ficha">
-        <div>${C.chip(D.estatAlumne(id))} ${V.estatFormulari(a)} <span class="tenue">${esc(a.cicle)} · ${esc(a.grup)} · fila ${esc(a._fila)} de la pestanya ${esc(a._full)}</span></div>
+        <div>${C.chip(a.modalitat)} ${C.chip(D.estatAlumne(id))} ${V.estatFormulari(a)} <span class="tenue">${esc(a.cicle)} · ${esc(a.grup)} · fila ${esc(a._fila)} de la pestanya ${esc(a._full)}</span></div>
         <div class="acciones">
           ${practiques.length ? '' : '<button type="button" class="boton secundario" id="b-practica">+ Pràctica</button>'}
           <button type="button" class="boton" id="b-edita">Edita l'alumne/a</button>
@@ -279,7 +287,7 @@ window.Vistes = window.Vistes || {};
           ${C.ficha([['Dates', `${esc(U.fmtFecha(p.data_inici))} – ${esc(U.fmtFecha(p.data_fi))}`], ['NIF', esc(p.nif)],
             ['Hores', p.hores_totals ? C.progreso(U.num(p.hores_fetes), U.num(p.hores_totals), p.estat === 'En curs' ? D.horesPrevistes(p) : undefined) : '<span class="tenue">—</span>'],
             ['Tutor/a empresa', esc([p.tutor_empresa_nom, p.tutor_empresa_telefon, p.tutor_empresa_email].filter(Boolean).join(' · '))], ['Tutor/a', esc(D.nomTutor(p.tutor_centre_id))],
-            ['Estat', esc([p.modalitat, p.presencialitat].filter(Boolean).join(' · '))], ['Horari', esc(p.horari)], ['Supera fi', esc(p.supera_fi)],
+            ['Presencialitat', esc(p.presencialitat)], ['Horari', esc(p.horari)], ['Supera fi', esc(p.supera_fi)],
             p.nota_final ? ['Nota', esc(`${p.nota_empresa} · ${p.nota_final}`)] : null])}
         </div>`).join('') : '<p class="tenue">Encara no té empresa assignada.</p>')}
       <div class="rejilla-2">
