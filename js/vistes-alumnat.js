@@ -5,7 +5,6 @@ window.Vistes = window.Vistes || {};
   const { esc } = U;
   const V = window.Vistes;
   const rol = () => (D.usuari || {}).rol;
-  const ESTATS_PRACTICA = ["Pendent d'inici", 'En curs', 'Finalitzada', 'Cancel·lada'];
   const TIPUS_SEGUIMENT = ['Trucada', 'Correu', 'Visita presencial', 'Reunió en línia', "Informe del tutor/a d'empresa"];
 
   // ---------- Formularis ----------
@@ -49,7 +48,7 @@ window.Vistes = window.Vistes || {};
         { clave: 'data_inici', titulo: "Data d'inici", tipo: 'date', requerido: true },
         { clave: 'data_fi', titulo: 'Data de fi', tipo: 'date', requerido: true },
         { clave: 'modalitat', titulo: 'Estat', tipo: 'select', requerido: true, completo: true,
-          opciones: [{ valor: '', texto: "— Tria l'estat —" }, ...opcionsEstat(v0.modalitat).filter((e) => !e.startsWith('Pendent'))] },
+          opciones: [{ valor: '', texto: "— Tria l'estat —" }, ...opcionsEstat(v0.modalitat)] },
       ],
       alGuardar: async (v) => {
         const dades = { ...(p || {}), ...v };
@@ -230,7 +229,7 @@ window.Vistes = window.Vistes || {};
       ${C.tarjeta('Seguiment mensual', V.graellaSeguiment(a, true))}
       ${C.tarjeta('Pràctica', practiques.length ? practiques.map((p) => `
         <div class="bloc-practica">
-          <div class="cabecera-ficha"><div><strong>${p.empresa_id ? `<a href="#/crm/empresa/${p.empresa_id}">${esc(D.nomEmpresa(p.empresa_id))}</a>` : esc(p.empresa_nom)}</strong> ${C.chip(p.estat)}</div>
+          <div class="cabecera-ficha"><div><strong>${p.empresa_id ? `<a href="#/crm/empresa/${p.empresa_id}">${esc(D.nomEmpresa(p.empresa_id))}</a>` : esc(p.empresa_nom)}</strong> ${C.chip(p.modalitat)}</div>
           <div class="acciones"><button type="button" class="boton mini secundario" data-seguiment="${p.id}">+ Seguiment</button><button type="button" class="boton mini" data-practica="${p.id}">Edita</button></div></div>
           ${C.ficha([['Dates', `${esc(U.fmtFecha(p.data_inici))} – ${esc(U.fmtFecha(p.data_fi))}`], ['NIF', esc(p.nif)],
             ['Hores', p.hores_totals ? C.progreso(U.num(p.hores_fetes), U.num(p.hores_totals), p.estat === 'En curs' ? D.horesPrevistes(p) : undefined) : '<span class="tenue">—</span>'],
@@ -259,7 +258,7 @@ window.Vistes = window.Vistes || {};
       id: 'practiques', filas: ps, exportar: 'practiques', ordenInicial: { clave: 'data_fi', dir: 1 },
       buscar: (p) => `${D.nomAlumneId(p.alumne_id)} ${D.nomEmpresa(p.empresa_id)} ${D.nomTutor(p.tutor_centre_id)} ${D.nomTutor(p.tutor_empresa_id)}`,
       filtros: [
-        { titulo: 'Estat', clave: 'estat', opciones: ESTATS_PRACTICA },
+        { titulo: 'Estat', clave: 'modalitat', opciones: opcionsEstat().concat(U.unicos(ps, 'modalitat').filter((e) => e && !ESTATS_FULL.includes(e))) },
         { titulo: 'Cicle', valor: (p) => (D.perId('Alumnes', p.alumne_id) || {}).cicle, opciones: D.cicles() },
         { titulo: 'Tutor/a', clave: 'tutor_centre_id', opciones: D.tutorsCentre().map((t) => ({ valor: t.id, texto: t.nom })) },
       ],
@@ -267,7 +266,7 @@ window.Vistes = window.Vistes || {};
       columnas: [
         { clave: 'alumne', titulo: 'Alumne/a', html: (p) => `<a href="#/alumne/${p.alumne_id}">${esc(D.nomAlumneId(p.alumne_id))}</a> <small class="tenue">${esc((D.perId('Alumnes', p.alumne_id) || {}).cicle || '')}</small>`, texto: (p) => D.nomAlumneId(p.alumne_id) },
         { clave: 'empresa', titulo: 'Empresa', texto: (p) => p.empresa_nom || D.nomEmpresa(p.empresa_id) },
-        { clave: 'estat', titulo: 'Estat', html: (p) => C.chip(p.estat) },
+        { clave: 'modalitat', titulo: 'Estat', html: (p) => C.chip(p.modalitat), texto: (p) => p.modalitat },
         { clave: 'data_inici', titulo: 'Inici', html: (p) => esc(U.fmtFecha(p.data_inici)), texto: (p) => p.data_inici },
         { clave: 'data_fi', titulo: 'Fi', html: (p) => esc(U.fmtFecha(p.data_fi)), texto: (p) => p.data_fi },
         { clave: 'tutor_centre_id', titulo: "Tutor/a de l'institut", texto: (p) => D.nomTutor(p.tutor_centre_id) },
