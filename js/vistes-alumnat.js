@@ -56,26 +56,35 @@ window.Vistes = window.Vistes || {};
     });
   };
 
+  // Tutors d'empresa d'una empresa: primer el/la del formulari d'empreses (import_empresa)
+  const ORDRE_ORIGEN = { import_empresa: 0, cicle: 1, portal: 2 };
+  const tutorsDeLEmpresa = (empresaId) => U.ordenar(D.taula('Tutors').filter((t) => t.tipus === 'Empresa' && empresaId && t.empresa_id === empresaId),
+    (t) => `${ORDRE_ORIGEN[t._origen] ?? 3}-${t.nom}`);
+  const opcioTutorEmpresa = (t) => ({ valor: t.id, texto: `${t.nom}${t.email ? ` · ${t.email}` : ''}${t._origen === 'import_empresa' ? ' (import_empresa)' : ''}` });
+
+  /**
+   * Pràctica = acord amb una empresa. Cada acord té obligatòriament
+   * un/a tutor/a de l'institut (pestanya Tutors) i un/a tutor/a d'empresa (import_empresa).
+   */
   V.formPractica = (p, defectes = {}) => {
     const nova = !p;
     const v0 = { ...(p || defectes) };
     const empreses = U.ordenar(D.taula('Empreses'), 'nom');
-    if (!v0.tutor_empresa_nom && v0.empresa_id) {
-      const e = D.perId('Empreses', v0.empresa_id) || {};
-      Object.assign(v0, { tutor_empresa_nom: e.tutor_nom || '', tutor_empresa_telefon: e.tutor_telefon || '', tutor_empresa_email: e.tutor_email || '' });
+    if (v0.empresa_id && !tutorsDeLEmpresa(v0.empresa_id).some((t) => t.id === v0.tutor_empresa_id)) {
+      v0.tutor_empresa_id = (tutorsDeLEmpresa(v0.empresa_id)[0] || {}).id || '';
     }
     const senseP = D.taula('Alumnes').filter((a) => !D.practiquesAlumne(a.id).length || a.id === v0.alumne_id);
     C.formulario({
       titulo: nova ? 'Nova pràctica' : `Pràctica de ${D.nomAlumneId(p.alumne_id)}`,
-      intro: "Es desa a la fila de l'alumne/a a la pestanya del cicle (Empresa, NIF, Tutor empresa, dates…). Cada alumne/a hi té una pràctica.",
+      intro: "Es desa a la fila de l'alumne/a a la pestanya del cicle (Empresa, NIF, Tutors, Tutor empresa, dates…). Cada acord ha de tenir un/a tutor/a de l'institut i un/a tutor/a d'empresa.",
       valores: v0,
       campos: [
         { clave: 'alumne_id', titulo: 'Alumne/a', tipo: 'select', requerido: true, completo: true, opciones: U.ordenar(senseP, (a) => D.nomAlumne(a)).map((a) => ({ valor: a.id, texto: `${D.nomAlumne(a)} (${a.cicle})` })) },
-        { clave: 'empresa_id', titulo: 'Empresa', tipo: 'select', requerido: true, opciones: empreses.map((e) => ({ valor: e.id, texto: e.nom })) },
-        { clave: 'tutor_centre_id', titulo: 'Tutor/a', tipo: 'select', opciones: D.tutorsCentre().map((t) => ({ valor: t.id, texto: t.nom })) },
-        { clave: 'tutor_empresa_nom', titulo: 'Tutor/a empresa', ayuda: "Si el deixes buit, es fa servir el tutor/a del formulari de l'empresa." },
-        { clave: 'tutor_empresa_telefon', titulo: 'Tlf. tutor/a', tipo: 'tel' },
-        { clave: 'tutor_empresa_email', titulo: 'Correu tutor/a', tipo: 'email' },
+        { clave: 'empresa_id', titulo: 'Empresa', tipo: 'select', requerido: true, completo: true, opciones: [{ valor: '', texto: "— Tria l'empresa —" }, ...empreses.map((e) => ({ valor: e.id, texto: e.nom }))] },
+        { clave: 'tutor_centre_id', titulo: "Tutor/a de l'institut", tipo: 'select', requerido: true, ayuda: 'De la pestanya Tutors.',
+          opciones: [{ valor: '', texto: '— Tria el tutor/a —' }, ...U.ordenar(D.tutorsCentre(), 'nom').map((t) => ({ valor: t.id, texto: t.nom }))] },
+        { clave: 'tutor_empresa_id', titulo: "Tutor/a d'empresa", tipo: 'select', requerido: true, ayuda: "Del formulari de l'empresa (import_empresa).",
+          opciones: [{ valor: '', texto: v0.empresa_id ? '— Tria el tutor/a —' : "— Primer tria l'empresa —" }, ...tutorsDeLEmpresa(v0.empresa_id).map(opcioTutorEmpresa)] },
         { clave: 'data_inici', titulo: "Data d'inici", tipo: 'date' },
         { clave: 'data_fi', titulo: 'Data de fi', tipo: 'date' },
         { clave: 'modalitat', titulo: 'Estat (columna «Estat»)', lista: ESTATS_FULL },
@@ -89,17 +98,30 @@ window.Vistes = window.Vistes || {};
       ],
       alGuardar: async (v) => {
         const dades = { ...(p || {}), ...v };
-        if (!v.tutor_empresa_nom && !v.tutor_empresa_email) {
-          const e = D.perId('Empreses', v.empresa_id) || {};
-          Object.assign(dades, { tutor_empresa_nom: e.tutor_nom || '', tutor_empresa_telefon: e.tutor_telefon || '', tutor_empresa_email: e.tutor_email || '' });
-        }
-        dades.tutor_empresa_id = '';
+        const te = D.perId('Tutors', v.tutor_empresa_id);
+        if (!te || te.empresa_id !== v.empresa_id) throw new Error("El tutor/a d'empresa ha de ser de l'empresa triada");
+        delete dades.tutor_empresa_nom; delete dades.tutor_empresa_telefon; delete dades.tutor_empresa_email;
         await D.desar('Practiques', dades);
         C.aviso(nova ? 'Pràctica creada' : 'Pràctica desada');
         App.refrescar();
       },
       alBorrar: nova ? null : async () => { await D.esborrar('Practiques', p.id); C.aviso("Pràctica eliminada (s'han buidat les columnes de la pràctica)"); App.refrescar(); },
     });
+    // En canviar d'empresa, la llista de tutors d'empresa es refà amb els d'aquella empresa
+    const selEmp = document.getElementById('campo-empresa_id');
+    const selTe = document.getElementById('campo-tutor_empresa_id');
+    const ajudaTe = selTe && selTe.parentElement.querySelector('small');
+    const refesTutors = () => {
+      const llista = tutorsDeLEmpresa(selEmp.value);
+      const actual = selTe.value;
+      const buida = !selEmp.value ? "— Primer tria l'empresa —" : llista.length ? '— Tria el tutor/a —' : 'Aquesta empresa no té tutor/a';
+      selTe.innerHTML = `<option value="">${esc(buida)}</option>${llista.map(opcioTutorEmpresa).map((o) => `<option value="${esc(o.valor)}">${esc(o.texto)}</option>`).join('')}`;
+      selTe.value = llista.some((t) => t.id === actual) ? actual : (llista[0] || {}).id || '';
+      if (ajudaTe) ajudaTe.textContent = selEmp.value && !llista.length
+        ? "Aquesta empresa no té tutor/a al formulari d'empreses. Afegeix-lo des de la fitxa de l'empresa."
+        : "Del formulari de l'empresa (import_empresa).";
+    };
+    if (selEmp && selTe) { selEmp.addEventListener('change', refesTutors); if (selEmp.value && !tutorsDeLEmpresa(selEmp.value).length) refesTutors(); }
   };
 
   // ---------- Seguiment mensual (columnes Sept. … Jul. de la pestanya del cicle) ----------
@@ -338,7 +360,9 @@ window.Vistes = window.Vistes || {};
     const altres = D.taula('Practiques').filter((p) => !meus.some((a) => a.id === p.alumne_id));
     const cicles = U.unicos(meus, 'cicle');
     el.innerHTML = `
-      <p class="intro">Alumnat que tens assignat a la columna «Tutors» de les pestanyes dels cicles (${meus.length}). Pots marcar el seguiment mensual, actualitzar les hores i afegir notes de seguiment.</p>
+      <p class="intro">${rol() === 'tutor_centre'
+    ? `Alumnat que tens assignat com a tutor/a de l'institut (columna «Tutors» de les pestanyes dels cicles): ${meus.length + altres.length}. Pots marcar el seguiment mensual, actualitzar les hores i afegir notes de seguiment.`
+    : `Alumnat en pràctiques a la teva empresa que tens assignat com a tutor/a d'empresa: ${altres.length}. Pots actualitzar les hores i afegir notes de seguiment.`}</p>
       ${cicles.length > 1 ? `<p class="resum-estats">${cicles.map((c) => `<span class="marca-full">${esc(c)}: ${meus.filter((a) => a.cicle === c).length}</span>`).join(' ')}</p>` : ''}
       <div class="llista-tutor">${[...meus.map((a) => ({ a, p: D.practicaActual(a.id) })), ...altres.map((p) => ({ a: D.perId('Alumnes', p.alumne_id) || {}, p }))].map(({ a, p }) => `
         <article class="tarjeta alumne-tutor">
@@ -348,7 +372,8 @@ window.Vistes = window.Vistes || {};
           ${p ? `<ul class="dades-oferta">
             <li><span>Empresa</span>${esc(p.empresa_nom || D.nomEmpresa(p.empresa_id))}</li>
             <li><span>Dates</span>${esc(U.fmtFecha(p.data_inici))} – ${esc(U.fmtFecha(p.data_fi))}</li>
-            <li><span>Tutor/a empresa</span>${esc([p.tutor_empresa_nom, p.tutor_empresa_telefon].filter(Boolean).join(' · ') || '—')}</li>
+            <li><span>Tutor/a de l'institut</span>${esc(D.nomTutor(p.tutor_centre_id) || '—')}</li>
+            <li><span>Tutor/a d'empresa</span>${esc([D.perId('Tutors', p.tutor_empresa_id) ? D.nomTutor(p.tutor_empresa_id) : p.tutor_empresa_nom, p.tutor_empresa_telefon].filter(Boolean).join(' · ') || '—')}</li>
           </ul>${p.hores_totals ? C.progreso(U.num(p.hores_fetes), U.num(p.hores_totals), p.estat === 'En curs' ? D.horesPrevistes(p) : undefined) : ''}` : ''}
           ${a.seg_set_a !== undefined ? `<h4>Seguiment mensual</h4>${V.graellaSeguiment(a, a.tutor_centre_id === tutorId)}` : ''}
           ${p ? `<details><summary>Notes de seguiment (${D.taula('Seguiments').filter((s) => s.practica_id === p.id).length})</summary><ol class="linea-tiempo">${U.ordenar(D.taula('Seguiments').filter((s) => s.practica_id === p.id), 'data', -1).map((s) => `<li><div class="punto"></div><div><strong>${esc(U.fmtFecha(s.data))}</strong> · ${esc(s.tipus)}<p>${esc(s.resum)}</p></div></li>`).join('') || '<li class="tenue">Encara no hi ha notes.</li>'}</ol></details>

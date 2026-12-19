@@ -381,11 +381,16 @@ def main():
     empresa_demo = max((e for e in empreses if e["etapa_crm"] == "Col·laboradora"), key=pes_empresa)
     # Tutor/a de pràctiques de l'institut (pestanya Tutors) amb més alumnat
     tutor_demo = max((t for t in tutors if t["tipus"] == "Centre"), key=lambda t: sum(1 for a in alumnes if a["tutor_centre_id"] == t["id"]))
+    # Tutor/a de l'empresa de demostració (import_empresa) amb més alumnat
+    tutor_emp_demo = max((t for t in tutors if t["tipus"] == "Empresa" and t["empresa_id"] == empresa_demo["id"]),
+                         key=lambda t: sum(1 for p in practiques if p["tutor_empresa_id"] == t["id"]))
+    tutor_emp_demo["email"] = "tutor.empresa.demo@example.com"
     usuaris = [
         {"email": "admin.demo@example.com", "rol": "admin", "ref_id": "", "nom": "Coordinació de pràctiques"},
         {"email": "alumne.demo@example.com", "rol": "alumne", "ref_id": alumne_demo["id"], "nom": f"{alumne_demo['nom']} {alumne_demo['cognoms']}"},
         {"email": "empresa.demo@example.com", "rol": "empresa", "ref_id": empresa_demo["id"], "nom": empresa_demo["nom"]},
-        {"email": "tutor.demo@example.com", "rol": "tutor_empresa", "ref_id": tutor_demo["id"], "nom": tutor_demo["nom"]},
+        {"email": "tutor.demo@example.com", "rol": "tutor_centre", "ref_id": tutor_demo["id"], "nom": tutor_demo["nom"]},
+        {"email": "tutor.empresa.demo@example.com", "rol": "tutor_empresa", "ref_id": tutor_emp_demo["id"], "nom": tutor_emp_demo["nom"]},
     ]
     for k, u in enumerate(usuaris, 1):
         sal = hashlib.sha256(f"gestitb-{u['email']}".encode()).hexdigest()[:16]
@@ -496,7 +501,9 @@ def exportar_format_institut(t, tutor_demo):
     col_id = ws.max_column + 1
     ws.cell(1, col_id, "ID portal").font = Font(bold=True)
     for r, e in enumerate(t["Empreses"], 2):
-        te = next((x for x in t["Tutors"] if x["tipus"] == "Empresa" and x["empresa_id"] == e["id"]), None)
+        # Tutor/a d'empresa del formulari: el/la que té més alumnat en pràctiques
+        te = max((x for x in t["Tutors"] if x["tipus"] == "Empresa" and x["empresa_id"] == e["id"]),
+                 key=lambda x: sum(1 for p in t["Practiques"] if p["tutor_empresa_id"] == x["id"]), default=None)
         carrer, num = (e["adreca"].rsplit(", ", 1) + [""])[:2]
         resp = f"{random.choice(NOMS)} {random.choice(COGNOMS)} {random.choice(COGNOMS)}"
         v = {
@@ -608,7 +615,7 @@ def exportar_format_institut(t, tutor_demo):
         x["practica_id"] = id_practica[x["practica_id"]]
         x["autor_id"] = id_tutor.get(x["autor_id"], x["autor_id"])
     for u in t["Usuaris"]:
-        if u["rol"] == "tutor_empresa":
+        if u["rol"] in ("tutor_centre", "tutor_empresa"):
             u["ref_id"] = id_tutor[u["ref_id"]]
     camps_crm = ["id", "sector", "places", "conveni_estat", "conveni_num", "conveni_vigencia", "valoracio", "web", "descripcio",
                  "etapa_crm", "origen", "responsable_id", "proper_contacte"]

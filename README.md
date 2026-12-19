@@ -14,7 +14,7 @@ a [`data/GestITB_Practiques.xlsx`](data/GestITB_Practiques.xlsx).
 | `import_empresa` | Empreses (respostes del formulari d'empreses) | **Només lectura.** Llistat i fitxa amb totes les columnes. |
 | `form_alumnat` | Formulari de l'alumnat (respostes del formulari de Google) | **Només lectura.** És obligatori: sense el formulari complet l'alumne/a no es pot apuntar a ofertes. Es relaciona amb l'alumne/a pel correu. |
 | `Tutors` | Tutors de pràctiques de l'institut | Llegeix noms, cicles i hores. Afegeix la columna `Correu` per poder entrar al portal. |
-| `SMX`, `ASIX`, `DAM`, `DAMv`, `DAWe`, `A3D` | Alumnat de cada cicle: marques, estat, nota, tutor/a, empresa, tutor/a d'empresa, dates i seguiment mensual (A/T) | Lectura i escriptura: alta i edició d'alumnat, pràctica (empresa, dates, tutor/a d'empresa) i seguiment mensual F/P/A. |
+| `SMX`, `ASIX`, `DAM`, `DAMv`, `DAWe`, `A3D` | Alumnat de cada cicle: marques, estat, nota, tutor/a, empresa, tutor/a d'empresa, dates i seguiment mensual (A/T) | Lectura i escriptura: alta i edició d'alumnat, pràctica (empresa, dates, tutor/a de l'institut i tutor/a d'empresa) i seguiment mensual F/P/A. Cada acord (pràctica) ha de tenir obligatòriament un/a tutor/a de l'institut (`Tutors`) i un/a tutor/a d'empresa (de l'empresa triada, `import_empresa`). |
 | `Ofertes`, `Candidatures`, `Usuaris`, `Interaccions`, `Seguiments` | Pestanyes pròpies del portal | Es creen soles si no hi són. |
 | `Portal_Empreses`, `Portal_Alumnes`, `Portal_Practiques`, `Portal_Tutors` | Camps del portal que no tenen columna a l'Excel (etapa del CRM, conveni, hores, CV…) | Es creen soles. |
 
@@ -38,7 +38,8 @@ Si es configura Google (vegeu més avall), sota el formulari també apareix «In
 | **Admin** (coordinació) | Usuari i contrasenya de la pestanya `Usuaris` (o Google) | Tot: panell, CRM, ofertes, candidatures, alumnat per cicle, pràctiques, seguiment, usuaris i dades |
 | **Alumne/a** | Usuari i contrasenya si és a `Usuaris`; amb Google, el correu de la columna «Correu» del seu cicle | Veure el seu formulari, les ofertes del seu cicle i apuntar-s'hi (només amb el formulari complet), seguir l'estat de les candidatures, retirar-les i afegir el CV |
 | **Empresa** | Demana accés des del portal amb el CIF/NIF d'una empresa que ja és a `import_empresa`; queda *Pendent* fins que admin la valida | Consultar les seves dades (només lectura), publicar i editar ofertes, veure candidats, marcar finalistes, agendar entrevistes, acceptar i rebutjar amb motiu |
-| **Tutor/a d'empresa** (pestanya `Tutors`) | Usuari i contrasenya si és a `Usuaris`; amb Google, el correu de la columna «Correu» de `Tutors` | Consultar l'alumnat que té assignat a la columna «Tutors» dels cicles, marcar el seguiment mensual, actualitzar hores, afegir notes i consultar les candidatures del seu alumnat |
+| **Tutor/a de l'institut** (pestanya `Tutors`) | Usuari i contrasenya si és a `Usuaris` (rol `tutor_centre`); amb Google, el correu de la columna «Correu» de `Tutors` | Consultar l'alumnat que té assignat a la columna «Tutors» dels cicles, marcar el seguiment mensual, actualitzar hores, afegir notes i consultar les candidatures del seu alumnat |
+| **Tutor/a d'empresa** (secció tutor/a d'`import_empresa`) | Usuari i contrasenya si és a `Usuaris` (rol `tutor_empresa`); amb Google, el correu del tutor/a a `import_empresa` | Consultar l'alumnat que tutoritza a l'empresa, actualitzar hores, afegir notes i consultar les candidatures de les ofertes de la seva empresa |
 
 ## Funcionalitats
 
@@ -58,11 +59,12 @@ python3 -m http.server 8000
 ```
 
 També funciona obrint `index.html` directament (llavors fa servir la còpia incrustada `js/dades-demo.js`).
-A la pantalla d'entrada escriu un dels quatre usuaris de prova amb la contrasenya `demo1234` (o obre *Usuaris de prova* i clica'n un per omplir el formulari). Els canvis es desen només en aquest navegador
+A la pantalla d'entrada escriu un dels cinc usuaris de prova amb la contrasenya `demo1234` (o obre *Usuaris de prova* i clica'n un per omplir el formulari). Els canvis es desen només en aquest navegador
 (*Origen de dades › Torna a les dades de mostra* els esborra).
 
 Usuaris de prova (pestanya `Usuaris`): `admin.demo@example.com`, `alumne.demo@example.com`,
-`empresa.demo@example.com` i `tutor.demo@example.com` (un tutor/a de la pestanya `Tutors`). Contrasenya de tots: `demo1234`. Canvia'ls per comptes reals quan connectis el full.
+`empresa.demo@example.com`, `tutor.demo@example.com` (tutor/a de l'institut, pestanya `Tutors`) i
+`tutor.empresa.demo@example.com` (tutor/a d'empresa, `import_empresa`). Contrasenya de tots: `demo1234`. Canvia'ls per comptes reals quan connectis el full.
 
 ## Estructura
 

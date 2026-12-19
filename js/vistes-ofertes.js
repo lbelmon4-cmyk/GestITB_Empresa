@@ -239,7 +239,7 @@ window.Vistes = window.Vistes || {};
     const entrevistes = U.ordenar(cs.filter((c) => c.entrevista_data && U.diasDesdeHoy(c.entrevista_data) >= 0 && !['Rebutjada', 'Retirada'].includes(c.estat)), 'entrevista_data');
     const acceptadesSensePractica = rol() === 'admin' ? cs.filter((c) => c.estat === 'Acceptada' && !D.taula('Practiques').some((p) => p.alumne_id === c.alumne_id && p.empresa_id === (D.perId('Ofertes', c.oferta_id) || {}).empresa_id)) : [];
     el.innerHTML = `
-      ${rol() === 'tutor_empresa' ? '<p class="intro">Estat de les candidatures a les ofertes de la teva empresa (només consulta).</p>' : ''}
+      ${rol() === 'tutor_empresa' ? '<p class="intro">Estat de les candidatures a les ofertes de la teva empresa (només consulta).</p>' : rol() === 'tutor_centre' ? '<p class="intro">Estat de les candidatures del teu alumnat (només consulta).</p>' : ''}
       <div class="kpis">
         ${C.kpi('Actives', actives(cs).length, 'enviades, en revisió, entrevista o finalistes')}
         ${C.kpi('Properes entrevistes', entrevistes.length, entrevistes[0] ? `la propera: ${esc(U.fmtDataHora(entrevistes[0].entrevista_data))}` : '')}

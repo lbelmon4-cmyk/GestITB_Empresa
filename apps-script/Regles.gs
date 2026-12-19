@@ -10,7 +10,8 @@
  *  - admin           Coordinació. Ho veu i ho pot fer tot. Es dona d'alta a la pestanya Usuaris.
  *  - alumne          Es reconeix pel seu correu a la pestanya Alumnes (o a Usuaris).
  *  - empresa         Es dona d'alta des del portal i queda Pendent fins que coordinació la valida.
- *  - tutor_empresa   Es reconeix pel seu correu a la pestanya Tutors (tipus Empresa).
+ *  - tutor_centre    Tutor/a de l'institut. Es reconeix pel seu correu a la pestanya Tutors.
+ *  - tutor_empresa   Tutor/a de l'empresa (secció tutor/a d'import_empresa). Es reconeix pel seu correu.
  */
 var Regles = (function () {
   var TAULES = ['Empreses', 'Interaccions', 'Alumnes', 'Tutors', 'Practiques', 'Seguiments', 'Documents', 'Ofertes', 'Candidatures', 'Usuaris', 'Cicles'];
@@ -20,7 +21,8 @@ var Regles = (function () {
   var ESTATS_CANDIDATURA = ['Enviada', 'En revisió', 'Entrevista', 'Finalista', 'Acceptada', 'Rebutjada', 'Retirada'];
   var ESTATS_CANDIDATURA_TANCATS = ['Acceptada', 'Rebutjada', 'Retirada'];
   var ESTATS_OFERTA = ['Esborrany', 'Publicada', 'Tancada'];
-  var ROLS = ['admin', 'alumne', 'empresa', 'tutor_empresa'];
+  var ROLS = ['admin', 'alumne', 'empresa', 'tutor_centre', 'tutor_empresa'];
+  var esTutor = function (u) { return u && (u.rol === 'tutor_centre' || u.rol === 'tutor_empresa'); };
 
   // Camps que cada perfil pot veure d'altres taules
   var CAMPS_EMPRESA_PUBLICS = ['id', 'nom', 'sector', 'poblacio', 'adreca', 'web', 'descripcio'];
@@ -90,7 +92,7 @@ var Regles = (function () {
     var a = (tot.Alumnes || []).filter(function (x) { return norm(x.email) === email; })[0];
     if (a) { u.rol = 'alumne'; u.ref_id = a.id; u.nom = a.nom + ' ' + a.cognoms; return u; }
     var t = (tot.Tutors || []).filter(function (x) { return norm(x.email) === email; })[0];
-    if (t) { u.rol = 'tutor_empresa'; u.ref_id = t.id; u.nom = t.nom; return u; }
+    if (t) { u.rol = t.tipus === 'Centre' ? 'tutor_centre' : 'tutor_empresa'; u.ref_id = t.id; u.nom = t.nom; return u; }
     return u;
   }
 
@@ -140,7 +142,7 @@ var Regles = (function () {
       return v;
     }
 
-    if (u.rol === 'tutor_empresa') {
+    if (esTutor(u)) {
       var tutor = perId(tot.Tutors, u.ref_id);
       if (!tutor) return v;
       // Tutor/a de l'institut (pestanya Tutors): el seu alumnat. Tutor/a d'empresa: les pràctiques que tutoritza.
@@ -185,6 +187,17 @@ var Regles = (function () {
     if (o.estat === 'Publicada' && !o.data_publicacio) o.data_publicacio = avuiIso();
   }
 
+  /** Cada acord (pràctica) ha de tenir un/a tutor/a de l'institut i un/a tutor/a de la mateixa empresa. */
+  function validarPractica(tot, p) {
+    if (!p.alumne_id) throw error("Selecciona l'alumne/a");
+    if (!p.empresa_id) throw error("Selecciona l'empresa");
+    var tc = perId(tot.Tutors || [], p.tutor_centre_id);
+    if (!tc || tc.tipus !== 'Centre') throw error("Assigna un/a tutor/a de l'institut (pestanya Tutors)");
+    var te = perId(tot.Tutors || [], p.tutor_empresa_id);
+    if (!te || te.tipus !== 'Empresa') throw error("Assigna un/a tutor/a d'empresa (import_empresa)");
+    if (te.empresa_id !== p.empresa_id) throw error("El tutor/a d'empresa ha de ser de l'empresa de l'acord");
+  }
+
   /**
    * Comprova si l'usuari pot desar aquesta fila i retorna la fila definitiva
    * (fusionada amb l'existent i només amb els camps permesos).
@@ -203,6 +216,7 @@ var Regles = (function () {
       Object.keys(fila).forEach(function (k) { base[k] = text(fila[k]); });
       if (taula === 'Candidatures') { validarCandidatura(base); base.data_actualitzacio = avuiIso(); }
       if (taula === 'Ofertes') validarOferta(base);
+      if (taula === 'Practiques') validarPractica(tot, base);
       return base;
     }
     if (u.pendent) throw error('El teu compte està pendent de validació per part de coordinació');
@@ -262,7 +276,7 @@ var Regles = (function () {
       throw error('No tens permís per fer aquesta acció');
     }
 
-    if (u.rol === 'tutor_empresa') {
+    if (esTutor(u)) {
       var esMeva = function (p) {
         if (!p) return false;
         var al = perId(tot.Alumnes, p.alumne_id);

@@ -82,9 +82,9 @@ window.Vistes = window.Vistes || {};
   };
 
   // ---------- Usuaris (admin) ----------
-  const NOMS_ROL = { admin: 'Admin', alumne: 'Alumne/a', empresa: 'Empresa', tutor_empresa: "Tutor/a d'empresa" };
+  const NOMS_ROL = { admin: 'Admin', alumne: 'Alumne/a', empresa: 'Empresa', tutor_centre: "Tutor/a de l'institut", tutor_empresa: "Tutor/a d'empresa" };
   V.NOMS_ROL = NOMS_ROL;
-  const refNom = (u) => (u.rol === 'empresa' ? D.nomEmpresa(u.ref_id) : u.rol === 'alumne' ? D.nomAlumneId(u.ref_id) : u.rol === 'tutor_empresa' ? D.nomTutor(u.ref_id) : '—');
+  const refNom = (u) => (u.rol === 'empresa' ? D.nomEmpresa(u.ref_id) : u.rol === 'alumne' ? D.nomAlumneId(u.ref_id) : u.rol === 'tutor_empresa' || u.rol === 'tutor_centre' ? D.nomTutor(u.ref_id) : '—');
 
   function formUsuari(u) {
     const nou = !u;
