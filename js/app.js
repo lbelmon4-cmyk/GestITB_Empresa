@@ -8,9 +8,9 @@ const App = (() => {
   const MENUS = {
     admin: [
       { items: [['panell', 'Panell']] },
-      { grup: "CRM d'empreses", items: [['crm/prospeccio', 'Prospecció'], ['crm/empreses', 'Empreses'], ['crm/acollint', 'Acollint alumnat']] },
-      { grup: 'Ofertes', items: [['ofertes', 'Ofertes'], ['candidatures', 'Candidatures']] },
-      { grup: 'Alumnat', items: [['alumnat', 'Alumnat per cicle'], ['practiques', 'Pràctiques'], ['seguiment', 'Seguiment']] },
+      { grup: "CRM d'empreses", items: [['crm/prospeccio', 'Prospecció'], ['crm/empreses', 'Empreses']] },
+      { grup: 'Ofertes', items: [['ofertes', 'Ofertes']] },
+      { grup: 'Alumnat', items: [['alumnat', 'Alumnat per cicle'], ['practiques', 'Acords'], ['seguiment', 'Seguiment']] },
       { grup: 'Sistema', items: [['usuaris', 'Usuaris'], ['dades', 'Origen de dades']] },
     ],
     alumne: [
@@ -41,7 +41,7 @@ const App = (() => {
     candidatures: ['Candidatures', V.candidatures],
     alumnat: ['Alumnat per cicle', V.alumnat],
     alumne: ['Alumne/a', V.alumne],
-    practiques: ['Pràctiques', V.practiques],
+    practiques: ['Acords', V.practiques],
     seguiment: ['Seguiment', V.seguiment],
     usuaris: ['Usuaris i accessos', V.usuaris],
     dades: ['Origen de dades', V.dades],

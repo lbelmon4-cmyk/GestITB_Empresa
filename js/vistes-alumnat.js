@@ -65,7 +65,7 @@ window.Vistes = window.Vistes || {};
     }
     const senseP = D.taula('Alumnes').filter((a) => !D.practiquesAlumne(a.id).length || a.id === v0.alumne_id);
     C.formulario({
-      titulo: nova ? 'Nova pràctica' : `Pràctica de ${D.nomAlumneId(p.alumne_id)}`,
+      titulo: nova ? 'Nou acord' : `Acord de ${D.nomAlumneId(p.alumne_id)}`,
       intro: "Es desa a la fila de l'alumne/a a la pestanya del cicle (Empresa, NIF, Tutors, Tutor empresa, dates…). Cada acord ha de tenir un/a tutor/a de l'institut i un/a tutor/a d'empresa.",
       valores: v0,
       campos: [
@@ -79,12 +79,6 @@ window.Vistes = window.Vistes || {};
         { clave: 'data_fi', titulo: 'Data de fi', tipo: 'date' },
         { clave: 'modalitat', titulo: "Estat de l'alumne/a", tipo: 'select', opciones: opcionsEstat(v0.modalitat) },
         { clave: 'estat', titulo: 'Situació', tipo: 'select', opciones: ESTATS_PRACTICA, ayuda: 'Es calcula amb les dates i la marca «Abandona»; canvia-la només per forçar-la.' },
-        { clave: 'hores_totals', titulo: 'Hores totals', tipo: 'number', min: 0 },
-        { clave: 'hores_fetes', titulo: 'Hores fetes', tipo: 'number', min: 0 },
-        { clave: 'presencialitat', titulo: 'Presencialitat', tipo: 'select', opciones: ['Presencial', 'Híbrida', 'Remota'] },
-        { clave: 'horari', titulo: 'Horari' },
-        { clave: 'nota_empresa', titulo: "Valoració de l'empresa", tipo: 'select', opciones: ['Apte', 'No apte'] },
-        { clave: 'nota_final', titulo: 'Nota final', tipo: 'number', min: 0, max: 10 },
       ],
       alGuardar: async (v) => {
         const dades = { ...(p || {}), ...v };
@@ -92,7 +86,7 @@ window.Vistes = window.Vistes || {};
         if (!te || te.empresa_id !== v.empresa_id) throw new Error("El tutor/a d'empresa ha de ser de l'empresa triada");
         delete dades.tutor_empresa_nom; delete dades.tutor_empresa_telefon; delete dades.tutor_empresa_email;
         await D.desar('Practiques', dades);
-        C.aviso(nova ? 'Pràctica creada' : 'Pràctica desada');
+        C.aviso(nova ? 'Acord creat' : 'Acord desat');
         App.refrescar();
       },
       alBorrar: nova ? null : async () => { await D.esborrar('Practiques', p.id); C.aviso("Pràctica eliminada (s'han buidat les columnes de la pràctica)"); App.refrescar(); },
@@ -189,7 +183,6 @@ window.Vistes = window.Vistes || {};
       buscar: (a) => `${D.nomAlumne(a)} ${a.email} ${a.grup} ${viva(a) ? D.nomEmpresa(viva(a).empresa_id) : ''}`,
       filtros: [
         { titulo: 'Estat', clave: 'modalitat', opciones: opcionsEstat().concat(U.unicos(files, 'modalitat').filter((e) => e && !ESTATS_FULL.includes(e))) },
-        { titulo: 'Situació', valor: (a) => D.estatAlumne(a.id), opciones: D.ESTATS_ALUMNE },
         { titulo: 'Grup', clave: 'grup', opciones: U.unicos(files, 'grup') },
         { titulo: 'Tutor/a', clave: 'tutor_centre_id', opciones: D.tutorsCentre().map((t) => ({ valor: t.id, texto: t.nom })) },
         { titulo: 'Formulari', valor: (a) => (a.formulari_complet === 'Sí' ? 'Complet' : a.form_data ? 'Incomplet' : 'No omplert'), opciones: ['Complet', 'Incomplet', 'No omplert'] },
@@ -198,8 +191,7 @@ window.Vistes = window.Vistes || {};
       columnas: [
         { clave: 'nom', titulo: 'Nom', html: (a) => `<a href="#/alumne/${a.id}"><strong>${esc(D.nomAlumne(a))}</strong></a>${cicleActiu === 'Tots' ? ` <small class="tenue">${esc(a.cicle)}</small>` : ''}`, texto: (a) => D.nomAlumne(a) },
         { clave: 'email', titulo: 'Correu', html: (a) => `<a href="mailto:${esc(a.email)}">${esc(a.email)}</a>` },
-        { clave: 'modalitat', titulo: 'Estat', html: (a) => C.chip(a.modalitat), texto: (a) => a.modalitat || '' },
-        { clave: 'situacio', titulo: 'Situació', html: (a) => C.chip(D.estatAlumne(a.id)), texto: (a) => D.estatAlumne(a.id) },
+        { clave: 'modalitat', titulo: 'Estat actual', html: (a) => C.chip(a.modalitat), texto: (a) => a.modalitat || '' },
         { clave: 'empresa', titulo: 'Empresa de pràctiques', html: (a) => { const p = viva(a); return p ? (p.empresa_id ? `<a href="#/crm/empresa/${p.empresa_id}">${esc(D.nomEmpresa(p.empresa_id))}</a>` : esc(p.empresa_nom)) : '<span class="tenue">—</span>'; }, texto: (a) => (viva(a) ? viva(a).empresa_nom || D.nomEmpresa(viva(a).empresa_id) : '') },
         { clave: 'tutor', titulo: 'Tutor/a', texto: (a) => D.nomTutor((viva(a) || {}).tutor_centre_id || a.tutor_centre_id) },
         { clave: 'tutor_empresa', titulo: "Tutor/a d'empresa", texto: (a) => (viva(a) ? viva(a).tutor_empresa_nom || D.nomTutor(viva(a).tutor_empresa_id) : '') },
@@ -253,9 +245,9 @@ window.Vistes = window.Vistes || {};
     el.innerHTML = `
       <p class="migas"><a href="#/alumnat">Alumnat</a> › ${esc(a.cicle)} › ${esc(D.nomAlumne(a))}</p>
       <div class="cabecera-ficha">
-        <div>${C.chip(a.modalitat)} ${C.chip(D.estatAlumne(id))} ${V.estatFormulari(a)} <span class="tenue">${esc(a.cicle)} · ${esc(a.grup)} · fila ${esc(a._fila)} de la pestanya ${esc(a._full)}</span></div>
+        <div>${C.chip(a.modalitat)} ${V.estatFormulari(a)} <span class="tenue">${esc(a.cicle)} · ${esc(a.grup)} · fila ${esc(a._fila)} de la pestanya ${esc(a._full)}</span></div>
         <div class="acciones">
-          ${practiques.length ? '' : '<button type="button" class="boton secundario" id="b-practica">+ Pràctica</button>'}
+          ${practiques.length ? '' : '<button type="button" class="boton secundario" id="b-practica">+ Nou acord</button>'}
           <button type="button" class="boton" id="b-edita">Edita l'alumne/a</button>
         </div>
       </div>
@@ -282,13 +274,13 @@ window.Vistes = window.Vistes || {};
       </div>`;
     el.querySelector('#b-edita').onclick = () => V.formAlumne(a);
     const bp = el.querySelector('#b-practica');
-    if (bp) bp.onclick = () => V.formPractica(null, { alumne_id: a.id, tutor_centre_id: a.tutor_centre_id, modalitat: a.modalitat, presencialitat: 'Presencial' });
+    if (bp) bp.onclick = () => V.formPractica(null, { alumne_id: a.id, tutor_centre_id: a.tutor_centre_id, modalitat: a.modalitat });
     el.querySelectorAll('[data-practica]').forEach((b) => { b.onclick = () => V.formPractica(D.perId('Practiques', b.dataset.practica)); });
     el.querySelectorAll('[data-seguiment]').forEach((b) => { b.onclick = () => V.formSeguiment(D.perId('Practiques', b.dataset.seguiment)); });
     V.activarGraellaSeguiment(el);
   };
 
-  // ---------- Pràctiques (admin) ----------
+  // ---------- Acords (pràctiques; admin) ----------
   V.practiques = (el) => {
     const ps = D.taula('Practiques');
     el.innerHTML = '<div id="t-practiques"></div>';
@@ -307,14 +299,13 @@ window.Vistes = window.Vistes || {};
         { clave: 'estat', titulo: 'Estat', html: (p) => C.chip(p.estat) },
         { clave: 'data_inici', titulo: 'Inici', html: (p) => esc(U.fmtFecha(p.data_inici)), texto: (p) => p.data_inici },
         { clave: 'data_fi', titulo: 'Fi', html: (p) => esc(U.fmtFecha(p.data_fi)), texto: (p) => p.data_fi },
-        { clave: 'hores', titulo: 'Hores', html: (p) => C.progreso(U.num(p.hores_fetes), U.num(p.hores_totals), p.estat === 'En curs' ? D.horesPrevistes(p) : undefined), texto: (p) => `${p.hores_fetes}/${p.hores_totals}`, orden: (p) => U.pct(U.num(p.hores_fetes), U.num(p.hores_totals)) },
-        { clave: 'tutor_centre_id', titulo: 'Tutor/a centre', texto: (p) => D.nomTutor(p.tutor_centre_id) },
-        { clave: 'tutor_empresa_nom', titulo: 'Tutor/a empresa', texto: (p) => p.tutor_empresa_nom || D.nomTutor(p.tutor_empresa_id) },
+        { clave: 'tutor_centre_id', titulo: "Tutor/a de l'institut", texto: (p) => D.nomTutor(p.tutor_centre_id) },
+        { clave: 'tutor_empresa_nom', titulo: "Tutor/a d'empresa", texto: (p) => (D.perId('Tutors', p.tutor_empresa_id) ? D.nomTutor(p.tutor_empresa_id) : p.tutor_empresa_nom) },
         { clave: 'seg', titulo: 'Darrer seguiment', html: (p) => { const s = D.darrerSeguiment(p.id); return s ? esc(U.relativo(s.data)) : '<span class="tenue">cap</span>'; }, texto: (p) => (D.darrerSeguiment(p.id) || {}).data || '' },
       ],
     });
   };
-  V.practiques.acciones = () => [{ texto: '+ Nova pràctica', accion: () => V.formPractica(null, { presencialitat: 'Presencial' }) }];
+  V.practiques.acciones = () => [{ texto: '+ Nou acord', accion: () => V.formPractica(null, {}) }];
 
   // ---------- Seguiment (admin) ----------
   V.seguiment = (el) => {

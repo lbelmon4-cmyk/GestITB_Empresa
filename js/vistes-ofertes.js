@@ -77,7 +77,7 @@ window.Vistes = window.Vistes || {};
     el.innerHTML = `
       <div class="kpis">
         ${C.kpi('Ofertes publicades', publicades.length, `${ofertes.length} en total`)}
-        ${C.kpi('Candidatures actives', actives(cands).length, 'en procés de selecció', 'candidatures')}
+        ${C.kpi('Candidatures actives', actives(cands).length, 'en procés de selecció', rol() === 'admin' ? '' : 'candidatures')}
         ${C.kpi('Entrevistes programades', cands.filter((c) => c.estat === 'Entrevista' && U.diasDesdeHoy(c.entrevista_data) >= 0).length, '')}
         ${C.kpi('Finalistes', cands.filter((c) => c.estat === 'Finalista').length, '')}
       </div>
@@ -119,7 +119,7 @@ window.Vistes = window.Vistes || {};
     if (!['Acceptada', 'Rebutjada'].includes(c.estat)) out.push(b('accepta', 'Accepta', ''));
     if (c.estat !== 'Rebutjada') out.push(b('rebutja', 'Rebutja', 'peligro'));
     if (rol() === 'admin' && c.estat === 'Acceptada' && !D.taula('Practiques').some((p) => p.alumne_id === c.alumne_id && p.empresa_id === (D.perId('Ofertes', c.oferta_id) || {}).empresa_id)) {
-      out.push(b('practica', 'Crea la pràctica', ''));
+      out.push(b('practica', 'Crea l\'acord', ''));
     }
     return `<div class="acciones-fila">${out.join('')}</div>`;
   }
