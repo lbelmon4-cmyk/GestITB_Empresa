@@ -184,7 +184,26 @@ var Llibre = (function () {
       return f;
     }).filter(function (f) { return f.id; });
   }
-  function idEmpresaFila(o) { return text(o[ID_PORTAL]) || 'E-' + (slug(o['CIF/NIF']) || slug(o.Nom) || ('r' + o.__fila)); }
+  /**
+   * Files d'import_empresa agrupades per empresa (mateix CIF/NIF o, si no en té, mateix nom).
+   * Una empresa amb N tutors d'empresa omple el formulari N vegades: N files, una per tutor/a.
+   * Retorna [{id, files:[...]}] i idPerFila {número de fila: id de l'empresa}.
+   */
+  function grupsEmpreses(llibre) {
+    var grups = [], perClau = {}, idPerFila = {};
+    files(llibre, F_EMPRESES).forEach(function (o) {
+      var clau = slug(o['CIF/NIF']) || slug(o.Nom) || ('r' + o.__fila);
+      var g = perClau[clau];
+      if (!g) { g = perClau[clau] = { clau: clau, files: [] }; grups.push(g); }
+      g.files.push(o);
+    });
+    grups.forEach(function (g) {
+      var ambId = g.files.filter(function (o) { return text(o[ID_PORTAL]); })[0];
+      g.id = ambId ? text(ambId[ID_PORTAL]) : 'E-' + g.clau;
+      g.files.forEach(function (o) { idPerFila[o.__fila] = g.id; });
+    });
+    return { grups: grups, idPerFila: idPerFila };
+  }
   function perId(llista) { var m = {}; llista.forEach(function (f) { m[f.id] = f; }); return m; }
 
   // ---------------------------------------------------------------- lectura
@@ -197,15 +216,21 @@ var Llibre = (function () {
     // --- Empreses (import_empresa)
     var empreses = [];
     var perCif = {}, perNom = {};
-    files(llibre, F_EMPRESES).forEach(function (o) {
+    var tutorsImport = []; // [{fila, empresa_id}] un per fila d'import_empresa
+    grupsEmpreses(llibre).grups.forEach(function (g) {
+      // Dades de l'empresa: la resposta més recent (l'última fila), completada amb les anteriors
       var e = {};
-      Object.keys(MAPA_EMPRESA).forEach(function (k) { e[k] = text(o[MAPA_EMPRESA[k]]); });
+      g.files.slice().reverse().forEach(function (o) {
+        Object.keys(MAPA_EMPRESA).forEach(function (k) { if (!e[k]) e[k] = text(o[MAPA_EMPRESA[k]]); });
+      });
       if (!e.nom && !e.cif) return;
-      e.data_alta = data(e.data_alta);
-      e.id = idEmpresaFila(o);
+      e.data_alta = data(text(g.files[0][MAPA_EMPRESA.data_alta]) || e.data_alta);
+      e.id = g.id;
       e.adreca = [[e.via, e.numero].filter(Boolean).join(' '), e.resta_adreca].filter(Boolean).join(', ');
       e._origen = 'institut';
+      e._files = g.files.length;
       empreses.push(e);
+      g.files.forEach(function (o) { tutorsImport.push({ o: o, empresa_id: g.id }); });
     });
     // Empreses que surten a les pestanyes dels cicles però no a import_empresa
     var anomenades = [];
@@ -260,8 +285,11 @@ var Llibre = (function () {
       if (!t.empresa_id && empresaId) t.empresa_id = empresaId;
       return id;
     };
-    empreses.forEach(function (e) {
-      if (e.tutor_nom || e.tutor_email) afegeixTutorEmpresa(e.tutor_nom, e.tutor_email, e.tutor_telefon, e.id, e.tutor_carrec, 'import_empresa');
+    // Un tutor/a d'empresa per cada fila d'import_empresa (N files de la mateixa empresa = N tutors)
+    tutorsImport.forEach(function (x) {
+      var o = x.o;
+      afegeixTutorEmpresa(o[MAPA_EMPRESA.tutor_nom], o[MAPA_EMPRESA.tutor_email], o[MAPA_EMPRESA.tutor_telefon], x.empresa_id,
+        o[MAPA_EMPRESA.tutor_carrec], 'import_empresa');
     });
 
     // --- Formularis de l'alumnat (es queda la resposta més recent de cada correu)
@@ -501,8 +529,9 @@ var Llibre = (function () {
       // Tutor d'empresa: s'actualitza on surt (import_empresa i files dels cicles); si no surt enlloc, a Portal_Tutors
       var escrit = false;
       if (existentT) {
+        var idPerFila = grupsEmpreses(llibre).idPerFila;
         files(llibre, F_EMPRESES).forEach(function (o) {
-          var id = 'TE-' + (slug(o[MAPA_EMPRESA.tutor_email]) || slug(text(o[MAPA_EMPRESA.tutor_nom]) + '-' + idEmpresaFila(o)));
+          var id = 'TE-' + (slug(o[MAPA_EMPRESA.tutor_email]) || slug(text(o[MAPA_EMPRESA.tutor_nom]) + '-' + idPerFila[o.__fila]));
           if (id === t.id) {
             w.escriu(F_EMPRESES, o.__fila, { 'Nom i cognoms #3': text(t.nom), 'Càrrec #2': text(t.carrec), 'Correu electrònic #3': text(t.email), 'Telèfon #4': text(t.telefon) }, false);
             escrit = true;

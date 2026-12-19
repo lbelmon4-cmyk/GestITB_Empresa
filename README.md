@@ -11,7 +11,7 @@ a [`data/GestITB_Practiques.xlsx`](data/GestITB_Practiques.xlsx).
 
 | Pestanya | Què hi ha | Com la fa servir el portal |
 |---|---|---|
-| `import_empresa` | Empreses (respostes del formulari d'empreses) | **Només lectura.** Llistat i fitxa amb totes les columnes. |
+| `import_empresa` | Empreses (respostes del formulari d'empreses) | **Només lectura.** Llistat i fitxa amb totes les columnes. Una empresa amb N tutors d'empresa omple el formulari N vegades: les files amb el mateix CIF/NIF són la mateixa empresa i cada fila aporta un tutor/a. |
 | `form_alumnat` | Formulari de l'alumnat (respostes del formulari de Google) | **Només lectura.** És obligatori: sense el formulari complet l'alumne/a no es pot apuntar a ofertes. Es relaciona amb l'alumne/a pel correu. |
 | `Tutors` | Tutors de pràctiques de l'institut | Llegeix noms, cicles i hores. Afegeix la columna `Correu` per poder entrar al portal. |
 | `SMX`, `ASIX`, `DAM`, `DAMv`, `DAWe`, `A3D` | Alumnat de cada cicle: marques, estat, nota, tutor/a, empresa, tutor/a d'empresa, dates i seguiment mensual (A/T) | Lectura i escriptura: alta i edició d'alumnat, pràctica (empresa, dates, tutor/a de l'institut i tutor/a d'empresa) i seguiment mensual F/P/A. Cada acord (pràctica) ha de tenir obligatòriament un/a tutor/a de l'institut (`Tutors`) i un/a tutor/a d'empresa (de l'empresa triada, `import_empresa`). |

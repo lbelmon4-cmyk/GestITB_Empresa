@@ -330,3 +330,4 @@ dialog footer .espacio { flex: 1; }
 .alumne-tutor h3 { margin: 0; }
 .alumne-tutor h4 { margin: .8rem 0 .3rem; }
 .alumne-tutor .cabecera-ficha { align-items: flex-start; }
+.sep-tutor { border: 0; border-top: 1px solid var(--vora); margin: .4rem 0; }
