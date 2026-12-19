@@ -16,36 +16,6 @@ window.Vistes = window.Vistes || {};
   V.ESTATS_FULL = ESTATS_FULL;
   // Desplegable d'estats (si la fila ja en té un altre, també surt perquè no es perdi)
   const opcionsEstat = (actual) => (actual && !ESTATS_FULL.includes(actual) ? [...ESTATS_FULL, actual] : ESTATS_FULL);
-  // Camps de la pestanya del cicle que el portal no modifica (els gestiona coordinació al full)
-  V.CAMPS_ALUMNE_FIXOS = ['nom', 'email', 'grup', 'ras1', 'ras2', 'nota', 'faltes'];
-  V.formAlumne = (a) => {
-    const valors = { ...a };
-    const fixos = C.ficha([
-      ['Alumne/a', esc(a.nom)], ['Correu', esc(a.email)], ['Grup', esc(a.grup)],
-      ['RAs no superats', esc([a.ras1 !== '' && a.ras1 != null ? `RAs1: ${a.ras1}` : '', a.ras2 !== '' && a.ras2 != null ? `RAs2: ${a.ras2}` : ''].filter(Boolean).join(' · '))],
-      ['Nota', esc(a.nota)], ['Faltes', esc(a.faltes)],
-    ]);
-    C.formulario({
-      titulo: `Edita ${D.nomAlumne(a)}`,
-      intro: `Aquestes dades no es poden modificar des del portal:${fixos}`,
-      valores: valors,
-      campos: [
-        { clave: 'modalitat', titulo: 'Estat', tipo: 'select', opciones: opcionsEstat(valors.modalitat) },
-        { clave: 'tutor_centre_id', titulo: "Tutor/a de l'institut", tipo: 'select', opciones: D.tutorsCentre().map((t) => ({ valor: t.id, texto: t.nom })) },
-        { clave: 'projecte_empresa', titulo: 'Projecte innovació: empresa' },
-        { clave: 'projecte_nom', titulo: 'Projecte innovació: nom' },
-        { clave: 'contactes_empresa', titulo: 'Contactes empresa', completo: true },
-        { clave: 'cv_url', titulo: 'Enllaç al CV', tipo: 'url' },
-        { clave: 'observacions', titulo: 'Observacions internes (portal)', tipo: 'textarea' },
-      ],
-      alGuardar: async (v) => {
-        await D.desar('Alumnes', { id: a.id, ...v });
-        C.aviso('Canvis desats');
-        App.refrescar();
-      },
-    });
-  };
-
   // Tutors d'empresa d'una empresa: primer el/la del formulari d'empreses (import_empresa)
   const ORDRE_ORIGEN = { import_empresa: 0, cicle: 1, portal: 2 };
   const tutorsDeLEmpresa = (empresaId) => U.ordenar(D.taula('Tutors').filter((t) => t.tipus === 'Empresa' && empresaId && t.empresa_id === empresaId),
@@ -63,10 +33,11 @@ window.Vistes = window.Vistes || {};
     if (v0.empresa_id && !tutorsDeLEmpresa(v0.empresa_id).some((t) => t.id === v0.tutor_empresa_id)) {
       v0.tutor_empresa_id = (tutorsDeLEmpresa(v0.empresa_id)[0] || {}).id || '';
     }
-    const senseP = D.taula('Alumnes').filter((a) => !D.practiquesAlumne(a.id).length || a.id === v0.alumne_id);
+    // Només l'alumnat amb el formulari complet i sense acord pot tenir un acord nou
+    const senseP = D.taula('Alumnes').filter((a) => a.id === v0.alumne_id || (!D.practiquesAlumne(a.id).length && a.formulari_complet === 'Sí'));
     C.formulario({
       titulo: nova ? 'Nou acord' : `Acord de ${D.nomAlumneId(p.alumne_id)}`,
-      intro: "Es desa a la fila de l'alumne/a a la pestanya del cicle (Empresa, NIF, Tutors, Tutor empresa, dates…). Cada acord ha de tenir un/a tutor/a de l'institut i un/a tutor/a d'empresa.",
+      intro: "S'actualitza la fila de l'alumne/a a la pestanya del seu cicle: Estat, Empresa, Tutors (institut), Tutor empresa, Data inici i Data fi. Només surt l'alumnat que té el formulari complet i encara no té acord.",
       valores: v0,
       campos: [
         { clave: 'alumne_id', titulo: 'Alumne/a', tipo: 'select', requerido: true, completo: true, opciones: U.ordenar(senseP, (a) => D.nomAlumne(a)).map((a) => ({ valor: a.id, texto: `${D.nomAlumne(a)} (${a.cicle})` })) },
@@ -75,13 +46,14 @@ window.Vistes = window.Vistes || {};
           opciones: [{ valor: '', texto: '— Tria el tutor/a —' }, ...U.ordenar(D.tutorsCentre(), 'nom').map((t) => ({ valor: t.id, texto: t.nom }))] },
         { clave: 'tutor_empresa_id', titulo: "Tutor/a d'empresa", tipo: 'select', requerido: true, ayuda: "Del formulari de l'empresa (import_empresa).",
           opciones: [{ valor: '', texto: v0.empresa_id ? '— Tria el tutor/a —' : "— Primer tria l'empresa —" }, ...tutorsDeLEmpresa(v0.empresa_id).map(opcioTutorEmpresa)] },
-        { clave: 'data_inici', titulo: "Data d'inici", tipo: 'date' },
-        { clave: 'data_fi', titulo: 'Data de fi', tipo: 'date' },
-        { clave: 'modalitat', titulo: "Estat de l'alumne/a", tipo: 'select', opciones: opcionsEstat(v0.modalitat) },
-        { clave: 'estat', titulo: 'Situació', tipo: 'select', opciones: ESTATS_PRACTICA, ayuda: 'Es calcula amb les dates i la marca «Abandona»; canvia-la només per forçar-la.' },
+        { clave: 'data_inici', titulo: "Data d'inici", tipo: 'date', requerido: true },
+        { clave: 'data_fi', titulo: 'Data de fi', tipo: 'date', requerido: true },
+        { clave: 'modalitat', titulo: 'Estat', tipo: 'select', requerido: true, completo: true,
+          opciones: [{ valor: '', texto: "— Tria l'estat —" }, ...opcionsEstat(v0.modalitat).filter((e) => !e.startsWith('Pendent'))] },
       ],
       alGuardar: async (v) => {
         const dades = { ...(p || {}), ...v };
+        delete dades.estat; // la situació es calcula amb les dates
         const te = D.perId('Tutors', v.tutor_empresa_id);
         if (!te || te.empresa_id !== v.empresa_id) throw new Error("El tutor/a d'empresa ha de ser de l'empresa triada");
         delete dades.tutor_empresa_nom; delete dades.tutor_empresa_telefon; delete dades.tutor_empresa_email;
@@ -89,7 +61,7 @@ window.Vistes = window.Vistes || {};
         C.aviso(nova ? 'Acord creat' : 'Acord desat');
         App.refrescar();
       },
-      alBorrar: nova ? null : async () => { await D.esborrar('Practiques', p.id); C.aviso("Pràctica eliminada (s'han buidat les columnes de la pràctica)"); App.refrescar(); },
+      alBorrar: nova ? null : async () => { await D.esborrar('Practiques', p.id); C.aviso("Acord eliminat (s'han buidat les columnes de l'acord a la fila)"); App.refrescar(); },
     });
     // En canviar d'empresa, la llista de tutors d'empresa es refà amb els d'aquella empresa
     const selEmp = document.getElementById('campo-empresa_id');
@@ -247,8 +219,8 @@ window.Vistes = window.Vistes || {};
       <div class="cabecera-ficha">
         <div>${C.chip(a.modalitat)} ${V.estatFormulari(a)} <span class="tenue">${esc(a.cicle)} · ${esc(a.grup)} · fila ${esc(a._fila)} de la pestanya ${esc(a._full)}</span></div>
         <div class="acciones">
-          ${practiques.length ? '' : '<button type="button" class="boton secundario" id="b-practica">+ Nou acord</button>'}
-          <button type="button" class="boton" id="b-edita">Edita l'alumne/a</button>
+          ${practiques.length ? '' : a.formulari_complet === 'Sí' ? '<button type="button" class="boton" id="b-practica">+ Nou acord</button>'
+    : '<span class="tenue">Sense formulari complet no es pot fer cap acord</span>'}
         </div>
       </div>
       <div class="rejilla-2">
@@ -272,7 +244,6 @@ window.Vistes = window.Vistes || {};
           <li><div class="punto"></div><div><strong>${esc(U.fmtFecha(s.data))}</strong> · ${esc(s.tipus)} · ${esc(D.nomTutor(s.autor_id))} ${s.incidencia === 'Sí' ? C.chip(s.incidencia_resolta === 'Sí' ? 'Incidència resolta' : 'Incidència', s.incidencia_resolta === 'Sí' ? 'ok' : 'critico') : ''}
           <p>${esc(s.resum)}</p>${s.propera_accio ? `<small class="tenue">Propera acció: ${esc(s.propera_accio)}</small>` : ''}</div></li>`).join('')}</ol>` : '<p class="tenue">Sense notes.</p>')}
       </div>`;
-    el.querySelector('#b-edita').onclick = () => V.formAlumne(a);
     const bp = el.querySelector('#b-practica');
     if (bp) bp.onclick = () => V.formPractica(null, { alumne_id: a.id, tutor_centre_id: a.tutor_centre_id, modalitat: a.modalitat });
     el.querySelectorAll('[data-practica]').forEach((b) => { b.onclick = () => V.formPractica(D.perId('Practiques', b.dataset.practica)); });
