@@ -7,7 +7,7 @@
  *   aplicació web i enganxa aquí la seva URL i l'ID de client OAuth de Google (vegeu el README).
  */
 window.CONFIG = {
-  API_URL: '',
+  API_URL: 'https://script.google.com/macros/s/AKfycbyotR_WN-IhrrjgPprBx8NHUsDVNSUJGei6CWN59e2lrA-FJvF-zEGKSFpvSywi5ljR/exec',
   GOOGLE_CLIENT_ID: '',
   XLSX_DEMO: 'data/GestITB_Practiques.xlsx',
   NOM_CENTRE: 'Institut Tecnològic de Barcelona',
