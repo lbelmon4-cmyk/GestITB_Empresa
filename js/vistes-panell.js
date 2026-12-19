@@ -57,7 +57,7 @@ window.Vistes = window.Vistes || {};
     const alerta = (n, text, ruta) => (n ? `<li><a href="#/${ruta}"><strong>${n}</strong> ${esc(text)}</a></li>` : '');
     const alertes = [
       alerta(pendentsValidar.length, "empresa(es) pendents de validar l'alta", 'usuaris'),
-      alerta(acceptadesSensePractica.length, 'candidatura(es) acceptada(es) sense pràctica creada', 'candidatures'),
+      alerta(acceptadesSensePractica.length, 'candidatura(es) acceptada(es) sense acord creat (obre l\'oferta)', 'ofertes'),
       alerta(senseSeg.length, 'pràctica(es) sense seguiment fa més de 30 dies', 'seguiment'),
       alerta(convenisCaducant.length, 'conveni(s) caducat(s) o a punt de caducar', 'crm/empreses'),
       alerta(vencuts.length, "contacte(s) amb empreses vençut(s)", 'crm/prospeccio'),

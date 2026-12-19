@@ -193,7 +193,8 @@ var Llibre = (function () {
   function grupsEmpreses(llibre) {
     var grups = [], perClau = {}, idPerFila = {};
     files(llibre, F_EMPRESES).forEach(function (o) {
-      var clau = slug(o['CIF/NIF']) || slug(o.Nom) || ('r' + o.__fila);
+      // El CIF/NIF es compara sense espais, guions ni punts (B-12.345.678 = B12345678)
+      var clau = slug(o['CIF/NIF']).replace(/-/g, '') || slug(o.Nom) || ('r' + o.__fila);
       var g = perClau[clau];
       if (!g) { g = perClau[clau] = { clau: clau, files: [] }; grups.push(g); }
       g.files.push(o);

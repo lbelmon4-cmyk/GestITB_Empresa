@@ -34,6 +34,11 @@ window.Vistes = window.Vistes || {};
   };
   V.conveni = conveni;
 
+  // Cicles amb què treballa una empresa: els de l'alumnat amb acord i els de les seves ofertes
+  const ciclesEmpresa = (empresaId) => [...new Set([
+    ...D.practiquesEmpresa(empresaId).map((p) => (D.perId('Alumnes', p.alumne_id) || {}).cicle),
+    ...D.taula('Ofertes').filter((o) => o.empresa_id === empresaId).flatMap((o) => Regles.ciclesOferta(o)),
+  ].filter(Boolean))];
   const alumnatActual = (empresaId, ambPendents) => D.practiquesEmpresa(empresaId)
     .filter((p) => p.estat === 'En curs' || (ambPendents && p.estat === "Pendent d'inici"));
 
@@ -231,6 +236,7 @@ window.Vistes = window.Vistes || {};
         { titulo: 'Tipus', clave: 'tipus', opciones: U.unicos(empreses, 'tipus') },
         { titulo: 'Ubicació', clave: 'poblacio', opciones: U.unicos(empreses, 'poblacio') },
         { titulo: 'Etapa CRM', clave: 'etapa_crm', opciones: D.ETAPES_CRM },
+        { titulo: 'Cicle', valor: (e) => ciclesEmpresa(e.id), opciones: D.cicles() },
         { titulo: 'Acull alumnat', valor: (e) => (alumnatActual(e.id).length ? 'Sí' : 'No'), opciones: ['Sí', 'No'] },
       ],
       alClicar: (e) => { location.hash = `#/crm/empresa/${e.id}`; },
@@ -238,6 +244,7 @@ window.Vistes = window.Vistes || {};
         { clave: 'data_alta', titulo: 'Marca de temps', html: (e) => esc(U.fmtFecha(e.data_alta)), texto: (e) => e.data_alta },
         { clave: 'nom', titulo: 'Nom', html: (e) => `<a href="#/crm/empresa/${e.id}"><strong>${esc(e.nom)}</strong></a>${e._origen === 'cicle' ? '<br><small class="tenue">Només a la pestanya del cicle</small>' : ''}` },
         { clave: 'cif', titulo: 'CIF/NIF' },
+        { clave: 'tutor_nom', titulo: 'Tutors', html: (e) => tutorsDe(e).map((t) => `${esc(t.nom)}${t.email ? `<br><small>${mail(t.email)}</small>` : ''}`).join('<br>') || '<span class="tenue">—</span>', texto: (e) => tutorsDe(e).map((t) => t.nom).join('; ') },
         { clave: 'tipus', titulo: 'Tipus' },
         { clave: 'poblacio', titulo: 'Ubicació', texto: (e) => [e.poblacio, e.codi_postal].filter(Boolean).join(' · ') },
         { clave: 'adreca', titulo: 'Adreça' },
@@ -245,7 +252,7 @@ window.Vistes = window.Vistes || {};
         { clave: 'ccae', titulo: 'CCAE' },
         { clave: 'contacte', titulo: 'Persona de contacte', html: (e) => `${esc(e.contacte)}${e.email ? `<br><small>${mail(e.email)}</small>` : ''}${e.telefon_contacte ? `<br><small>${esc(e.telefon_contacte)}</small>` : ''}`, texto: (e) => `${e.contacte} ${e.email} ${e.telefon_contacte}`.trim() },
         { clave: 'resp_nom', titulo: 'Responsable', html: (e) => `${esc(e.resp_nom)}${e.resp_carrec ? `<br><small class="tenue">${esc(e.resp_carrec)}</small>` : ''}`, texto: (e) => `${e.resp_nom} ${e.resp_carrec}`.trim() },
-        { clave: 'tutor_nom', titulo: 'Tutors', html: (e) => tutorsDe(e).map((t) => `${esc(t.nom)}${t.email ? `<br><small>${mail(t.email)}</small>` : ''}`).join('<br>') || '<span class="tenue">—</span>', texto: (e) => tutorsDe(e).map((t) => t.nom).join('; ') },
+        { clave: 'cicles', titulo: 'Cicles', texto: (e) => ciclesEmpresa(e.id).join(', ') },
         { clave: 'etapa_crm', titulo: 'Etapa CRM', html: (e) => C.chip(e.etapa_crm) },
       ],
     });
