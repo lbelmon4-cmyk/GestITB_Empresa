@@ -7,6 +7,9 @@ const C = (() => {
     // estat de pràctiques / alumnat
     'En curs': 'info', 'En pràctiques': 'info', "Pendent d'inici": 'aviso', 'Finalitzada': 'ok', 'Finalitzades': 'ok',
     'Cancel·lada': 'critico', 'Sense empresa': 'critico', 'En procés de selecció': 'info',
+    // estat de l'alumne/a (columna «Estat» de la pestanya del cicle)
+    'Pendent NUSS': 'aviso', 'Dual Intensiva': 'ok', 'Dual General': 'ok', 'Dual General - Projecte Innovació': 'ok',
+    'Dual General - Erasmus+': 'ok', 'Exempt': 'neutro', 'Renuncia': 'critico', 'Renuncia Proposta': 'critico',
     // convenis
     'Signat': 'ok', 'Pendent de signatura': 'aviso', 'Caducat': 'critico', 'Sense conveni': 'neutro',
     // documents

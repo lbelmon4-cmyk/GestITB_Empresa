@@ -13,6 +13,7 @@ window.Vistes = window.Vistes || {};
   const CONVENIS = ['Sense conveni', 'Pendent de signatura', 'Signat', 'Caducat'];
 
   const sectors = () => [...new Set([...SECTORS_BASE, ...U.unicos(D.taula('Empreses'), 'sector')])].sort((a, b) => a.localeCompare(b, 'ca'));
+  const tutorsDe = (e) => D.taula('Tutors').filter((t) => t.empresa_id === e.id && t._origen === 'import_empresa');
   const opcionsTutors = () => D.tutorsCentre().map((t) => ({ valor: t.id, texto: t.nom }));
   V.sectors = sectors;
 
@@ -225,7 +226,7 @@ window.Vistes = window.Vistes || {};
       filas: empreses,
       exportar: 'empreses',
       ordenInicial: { clave: 'nom', dir: 1 },
-      buscar: (e) => `${e.nom} ${e.cif} ${e.contacte} ${e.email} ${e.poblacio} ${e.tipus} ${e.resp_nom} ${e.tutor_nom} ${e.observacions}`,
+      buscar: (e) => `${e.nom} ${e.cif} ${e.contacte} ${e.email} ${e.poblacio} ${e.tipus} ${e.resp_nom} ${tutorsDe(e).map((t) => t.nom).join(' ')} ${e.observacions}`,
       filtros: [
         { titulo: 'Tipus', clave: 'tipus', opciones: U.unicos(empreses, 'tipus') },
         { titulo: 'Ubicació', clave: 'poblacio', opciones: U.unicos(empreses, 'poblacio') },
@@ -244,7 +245,7 @@ window.Vistes = window.Vistes || {};
         { clave: 'ccae', titulo: 'CCAE' },
         { clave: 'contacte', titulo: 'Persona de contacte', html: (e) => `${esc(e.contacte)}${e.email ? `<br><small>${mail(e.email)}</small>` : ''}${e.telefon_contacte ? `<br><small>${esc(e.telefon_contacte)}</small>` : ''}`, texto: (e) => `${e.contacte} ${e.email} ${e.telefon_contacte}`.trim() },
         { clave: 'resp_nom', titulo: 'Responsable', html: (e) => `${esc(e.resp_nom)}${e.resp_carrec ? `<br><small class="tenue">${esc(e.resp_carrec)}</small>` : ''}`, texto: (e) => `${e.resp_nom} ${e.resp_carrec}`.trim() },
-        { clave: 'tutor_nom', titulo: 'Tutor/a', html: (e) => `${esc(e.tutor_nom)}${e.tutor_email ? `<br><small>${mail(e.tutor_email)}</small>` : ''}`, texto: (e) => `${e.tutor_nom} ${e.tutor_email}`.trim() },
+        { clave: 'tutor_nom', titulo: 'Tutors', html: (e) => tutorsDe(e).map((t) => `${esc(t.nom)}${t.email ? `<br><small>${mail(t.email)}</small>` : ''}`).join('<br>') || '<span class="tenue">—</span>', texto: (e) => tutorsDe(e).map((t) => t.nom).join('; ') },
         { clave: 'etapa_crm', titulo: 'Etapa CRM', html: (e) => C.chip(e.etapa_crm) },
       ],
     });
@@ -304,6 +305,8 @@ window.Vistes = window.Vistes || {};
     const interaccions = U.ordenar(D.taula('Interaccions').filter((i) => i.empresa_id === id), 'data', -1);
     const practiques = U.ordenar(D.practiquesEmpresa(id), 'data_inici', -1);
     const tutors = D.taula('Tutors').filter((t) => t.empresa_id === id);
+    // Tutors d'empresa del formulari: una fila d'import_empresa per tutor/a
+    const tutorsImp = tutors.filter((t) => t._origen === 'import_empresa');
     const ofertes = D.taula('Ofertes').filter((o) => o.empresa_id === id);
     const ocupades = D.placesOcupades(id);
     const usuari = D.taula('Usuaris').find((u) => u.rol === 'empresa' && u.ref_id === id);
@@ -329,7 +332,7 @@ window.Vistes = window.Vistes || {};
           ['Marca de temps', esc(U.fmtFecha(e.data_alta))],
           ['Responsable', esc([e.resp_nom, e.resp_carrec, e.resp_dni].filter(Boolean).join(' · ')) + (e.resp_email ? `<br>${mail(e.resp_email)}` : '') + (e.resp_telefon ? `<br>${esc(e.resp_telefon)}${e.resp_extensio ? ` (ext. ${esc(e.resp_extensio)})` : ''}` : '')],
           ['Responsable i tutor/a són la mateixa persona?', esc(e.mateixa_persona)],
-          ['Tutor/a', esc([e.tutor_nom, e.tutor_carrec, e.tutor_dni].filter(Boolean).join(' · ')) + (e.tutor_email ? `<br>${mail(e.tutor_email)}` : '') + (e.tutor_telefon ? `<br>${esc(e.tutor_telefon)}${e.tutor_extensio ? ` (ext. ${esc(e.tutor_extensio)})` : ''}` : '')],
+          [tutorsImp.length > 1 ? `Tutors (${tutorsImp.length} files del formulari)` : 'Tutor/a', tutorsImp.map((t) => esc([t.nom, t.carrec].filter(Boolean).join(' · ')) + (t.email ? `<br>${mail(t.email)}` : '') + (t.telefon ? `<br>${esc(t.telefon)}` : '')).join('<hr class="sep-tutor">')],
           ['Observacions', esc(e.observacions)],
         ]) + (e._origen === 'cicle' ? `<p class="nota nota-aviso">Aquesta empresa només surt a les pestanyes dels cicles: encara no ha omplert el formulari d'empreses (import_empresa).</p>` : ''))}
         ${C.tarjeta('Seguiment CRM', C.ficha([
