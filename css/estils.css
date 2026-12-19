@@ -314,3 +314,19 @@ dialog footer .espacio { flex: 1; }
   .menu, .barra .acciones, .usuari, .herramientas, .paginacion { display: none; }
   .app { grid-template-columns: 1fr; }
 }
+
+/* Full de coordinació: marques, seguiment mensual i vista del tutor/a */
+.marca-full { display: inline-block; font-size: .78rem; padding: .1rem .45rem; border-radius: 6px; background: var(--neutro-fons); color: var(--text); margin: 0 .2rem .2rem 0; }
+.graella-seg th, .graella-seg td { text-align: center; padding: .3rem .35rem; white-space: nowrap; }
+.graella-seg tbody th { text-align: left; font-weight: 600; }
+.graella-seg select { font: inherit; font-size: .85rem; padding: .1rem .2rem; border: 1px solid var(--vora); border-radius: 6px; background: var(--superficie); color: var(--text); }
+.seg { display: inline-block; min-width: 1.5rem; font-weight: 700; border-radius: 4px; }
+.seg-f { background: var(--ok-fons); color: var(--ok); }
+.seg-p { background: var(--aviso-fons); color: var(--aviso); }
+.seg-a { background: var(--info-fons); color: var(--info); }
+.llegenda-seg { margin: .3rem 0 0; font-size: .8rem; }
+.llista-tutor { display: flex; flex-direction: column; gap: 1rem; }
+.alumne-tutor { margin-bottom: 0; }
+.alumne-tutor h3 { margin: 0; }
+.alumne-tutor h4 { margin: .8rem 0 .3rem; }
+.alumne-tutor .cabecera-ficha { align-items: flex-start; }

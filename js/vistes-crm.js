@@ -37,48 +37,32 @@ window.Vistes = window.Vistes || {};
     .filter((p) => p.estat === 'En curs' || (ambPendents && p.estat === "Pendent d'inici"));
 
   // ---------- Formularis ----------
+  // Les dades de l'empresa vénen de la pestanya import_empresa (formulari d'empreses) i només es llegeixen.
+  // Des del portal només es porta el seguiment del CRM.
   function formEmpresa(e, enDesar) {
-    const nova = !e;
     C.formulario({
-      titulo: nova ? 'Nova empresa' : `Edita ${e.nom}`,
-      valores: e || { etapa_crm: 'Identificada', conveni_estat: 'Sense conveni', data_alta: U.iso(U.hoy()), places: 0 },
+      titulo: `Seguiment CRM · ${e.nom}`,
+      intro: "Les dades de l'empresa surten de la pestanya <strong>import_empresa</strong> i aquí només es poden consultar. Aquí es desa el seguiment del CRM.",
+      valores: e,
       campos: [
-        { clave: 'nom', titulo: 'Nom', requerido: true, completo: true },
-        { clave: 'cif', titulo: 'CIF' },
-        { clave: 'sector', titulo: 'Sector', lista: sectors() },
         { clave: 'etapa_crm', titulo: 'Etapa CRM', tipo: 'select', opciones: D.ETAPES_CRM, requerido: true },
         { clave: 'responsable_id', titulo: 'Responsable al centre', tipo: 'select', opciones: opcionsTutors() },
-        { clave: 'origen', titulo: 'Origen del contacte', lista: ORIGENS },
         { clave: 'proper_contacte', titulo: 'Proper contacte', tipo: 'date' },
-        { clave: 'contacte', titulo: 'Persona de contacte' },
-        { clave: 'email', titulo: 'Correu', tipo: 'email', ayuda: "Si l'empresa té accés al portal, és el compte de Google amb què entra." },
-        { clave: 'telefon', titulo: 'Telèfon', tipo: 'tel' },
+        { clave: 'origen', titulo: 'Origen del contacte', lista: ORIGENS },
+        { clave: 'sector', titulo: 'Sector', lista: sectors() },
         { clave: 'web', titulo: 'Web', tipo: 'url' },
-        { clave: 'adreca', titulo: 'Adreça' },
-        { clave: 'poblacio', titulo: 'Població', lista: U.unicos(D.taula('Empreses'), 'poblacio') },
         { clave: 'places', titulo: 'Places ofertes', tipo: 'number', min: 0 },
         { clave: 'conveni_estat', titulo: 'Conveni', tipo: 'select', opciones: CONVENIS },
         { clave: 'conveni_num', titulo: 'Núm. de conveni' },
         { clave: 'conveni_vigencia', titulo: 'Vigència del conveni', tipo: 'date' },
         { clave: 'valoracio', titulo: 'Valoració (1-5)', tipo: 'number', min: 1, max: 5 },
-        { clave: 'data_alta', titulo: "Data d'alta", tipo: 'date' },
-        { clave: 'descripcio', titulo: "Descripció de l'empresa", tipo: 'textarea' },
-        { clave: 'observacions', titulo: 'Observacions internes', tipo: 'textarea' },
+        { clave: 'descripcio', titulo: 'Notes del CRM', tipo: 'textarea' },
       ],
       alGuardar: async (v) => {
-        const desada = await D.desar('Empreses', { ...(e || {}), ...v });
-        C.aviso(nova ? `Empresa «${desada.nom}» creada` : 'Canvis desats');
+        const desada = await D.desar('Empreses', { id: e.id, ...v });
+        C.aviso('Seguiment desat');
         (enDesar || App.refrescar)(desada);
       },
-      alBorrar: nova ? null : async () => {
-        const practiques = D.practiquesEmpresa(e.id);
-        if (practiques.length && !confirm(`${e.nom} té ${practiques.length} pràctica(es) associada(es). Si l'elimines, quedaran sense empresa. Normalment és millor canviar-ne l'etapa a «Descartada». Vols eliminar-la igualment?`)) return;
-        for (const i of D.taula('Interaccions').filter((x) => x.empresa_id === e.id)) await D.esborrar('Interaccions', i.id);
-        await D.esborrar('Empreses', e.id);
-        C.aviso(`Empresa «${e.nom}» eliminada`);
-        location.hash = '#/crm/empreses';
-      },
-      textoBorrar: "Elimina l'empresa",
     });
   }
   V.formEmpresa = formEmpresa;
@@ -231,38 +215,40 @@ window.Vistes = window.Vistes || {};
     });
   };
 
-  // ---------- Llistat d'empreses (alta, edició, baixa) ----------
+  // ---------- Llistat d'empreses (pestanya import_empresa, només lectura) ----------
+  const mail = (m) => (m ? `<a href="mailto:${esc(m)}">${esc(m)}</a>` : '');
   V.empreses = (el) => {
     const empreses = D.taula('Empreses');
-    el.innerHTML = '<div id="t-empreses"></div>';
+    el.innerHTML = `<p class="tenue">Empreses de la pestanya <strong>import_empresa</strong> (formulari d'empreses). Les dades només es consulten; el seguiment del CRM es porta a la fitxa de cada empresa.</p><div id="t-empreses"></div>`;
     C.tabla(el.querySelector('#t-empreses'), {
       id: 'empreses',
       filas: empreses,
       exportar: 'empreses',
       ordenInicial: { clave: 'nom', dir: 1 },
-      buscar: (e) => `${e.nom} ${e.cif} ${e.contacte} ${e.email} ${e.poblacio} ${e.sector} ${e.observacions}`,
+      buscar: (e) => `${e.nom} ${e.cif} ${e.contacte} ${e.email} ${e.poblacio} ${e.tipus} ${e.resp_nom} ${e.tutor_nom} ${e.observacions}`,
       filtros: [
-        { titulo: 'Etapa', clave: 'etapa_crm', opciones: D.ETAPES_CRM },
-        { titulo: 'Sector', clave: 'sector', opciones: U.unicos(empreses, 'sector') },
-        { titulo: 'Població', clave: 'poblacio', opciones: U.unicos(empreses, 'poblacio') },
-        { titulo: 'Conveni', clave: 'conveni_estat', opciones: CONVENIS },
+        { titulo: 'Tipus', clave: 'tipus', opciones: U.unicos(empreses, 'tipus') },
+        { titulo: 'Ubicació', clave: 'poblacio', opciones: U.unicos(empreses, 'poblacio') },
+        { titulo: 'Etapa CRM', clave: 'etapa_crm', opciones: D.ETAPES_CRM },
         { titulo: 'Acull alumnat', valor: (e) => (alumnatActual(e.id).length ? 'Sí' : 'No'), opciones: ['Sí', 'No'] },
       ],
       alClicar: (e) => { location.hash = `#/crm/empresa/${e.id}`; },
       columnas: [
-        { clave: 'nom', titulo: 'Empresa', html: (e) => `<a href="#/crm/empresa/${e.id}"><strong>${esc(e.nom)}</strong></a><br><small class="tenue">${esc(e.cif)}</small>` },
-        { clave: 'sector', titulo: 'Sector' },
-        { clave: 'poblacio', titulo: 'Població' },
-        { clave: 'etapa_crm', titulo: 'Etapa', html: (e) => C.chip(e.etapa_crm) },
-        { clave: 'conveni_estat', titulo: 'Conveni', html: conveni, texto: (e) => `${e.conveni_estat} ${e.conveni_vigencia}`.trim() },
-        { clave: 'places', titulo: 'Places (ocup./total)', clase: 'num', texto: (e) => `${D.placesOcupades(e.id)}/${U.num(e.places)}`, orden: (e) => U.num(e.places) - D.placesOcupades(e.id) },
-        { clave: 'contacte', titulo: 'Contacte', html: (e) => `${esc(e.contacte)}${e.email ? `<br><a href="mailto:${esc(e.email)}"><small>${esc(e.email)}</small></a>` : ''}`, texto: (e) => `${e.contacte} ${e.email} ${e.telefon}`.trim() },
-        { clave: 'responsable_id', titulo: 'Responsable', texto: (e) => D.nomTutor(e.responsable_id) },
-        { clave: 'proper_contacte', titulo: 'Proper contacte', html: properContacte, texto: (e) => e.proper_contacte },
+        { clave: 'data_alta', titulo: 'Marca de temps', html: (e) => esc(U.fmtFecha(e.data_alta)), texto: (e) => e.data_alta },
+        { clave: 'nom', titulo: 'Nom', html: (e) => `<a href="#/crm/empresa/${e.id}"><strong>${esc(e.nom)}</strong></a>${e._origen === 'cicle' ? '<br><small class="tenue">Només a la pestanya del cicle</small>' : ''}` },
+        { clave: 'cif', titulo: 'CIF/NIF' },
+        { clave: 'tipus', titulo: 'Tipus' },
+        { clave: 'poblacio', titulo: 'Ubicació', texto: (e) => [e.poblacio, e.codi_postal].filter(Boolean).join(' · ') },
+        { clave: 'adreca', titulo: 'Adreça' },
+        { clave: 'telefon', titulo: 'Telèfon' },
+        { clave: 'ccae', titulo: 'CCAE' },
+        { clave: 'contacte', titulo: 'Persona de contacte', html: (e) => `${esc(e.contacte)}${e.email ? `<br><small>${mail(e.email)}</small>` : ''}${e.telefon_contacte ? `<br><small>${esc(e.telefon_contacte)}</small>` : ''}`, texto: (e) => `${e.contacte} ${e.email} ${e.telefon_contacte}`.trim() },
+        { clave: 'resp_nom', titulo: 'Responsable', html: (e) => `${esc(e.resp_nom)}${e.resp_carrec ? `<br><small class="tenue">${esc(e.resp_carrec)}</small>` : ''}`, texto: (e) => `${e.resp_nom} ${e.resp_carrec}`.trim() },
+        { clave: 'tutor_nom', titulo: 'Tutor/a', html: (e) => `${esc(e.tutor_nom)}${e.tutor_email ? `<br><small>${mail(e.tutor_email)}</small>` : ''}`, texto: (e) => `${e.tutor_nom} ${e.tutor_email}`.trim() },
+        { clave: 'etapa_crm', titulo: 'Etapa CRM', html: (e) => C.chip(e.etapa_crm) },
       ],
     });
   };
-  V.empreses.acciones = () => [{ texto: '+ Nova empresa', accion: () => formEmpresa(null, (g) => { location.hash = `#/crm/empresa/${g.id}`; }) }];
 
   // ---------- Empreses que acullen alumnat ----------
   let ambPendents = false;
@@ -330,17 +316,26 @@ window.Vistes = window.Vistes || {};
         <div class="acciones">
           <button type="button" class="boton secundario" id="b-oferta">+ Publica oferta</button>
           <button type="button" class="boton secundario" id="b-contacte">Registra contacte</button>
-          <button type="button" class="boton" id="b-edita">Edita l'empresa</button>
+          <button type="button" class="boton" id="b-edita">Seguiment CRM</button>
         </div>
       </div>
       <div class="rejilla-2">
-        ${C.tarjeta("Dades de l'empresa", C.ficha([
-          ['CIF', esc(e.cif)], ['Adreça', esc([e.adreca, e.poblacio].filter(Boolean).join(', '))],
-          ['Persona de contacte', esc(e.contacte)], ['Correu', e.email ? `<a href="mailto:${esc(e.email)}">${esc(e.email)}</a>` : ''],
+        ${C.tarjeta("Dades de l'empresa · import_empresa", C.ficha([
+          ['Nom', esc(e.nom)], ['CIF/NIF', esc(e.cif)], ['Tipus', esc(e.tipus)],
+          ['Adreça', esc([e.adreca, e.codi_postal, e.poblacio].filter(Boolean).join(', '))],
           ['Telèfon', e.telefon ? `<a href="tel:${esc(e.telefon.replace(/\s/g, ''))}">${esc(e.telefon)}</a>` : ''],
-          ['Web', e.web ? `<a href="${esc(e.web)}" target="_blank" rel="noopener">${esc(e.web)}</a>` : ''],
-          ['Origen', esc(e.origen)], ['Responsable', esc(D.nomTutor(e.responsable_id))], ["Alta al CRM", esc(U.fmtFecha(e.data_alta))],
-          ['Proper contacte', properContacte(e)], ['Descripció', esc(e.descripcio)], ['Observacions', esc(e.observacions)],
+          ['Codi CCAE', esc(e.ccae)], ['Centre de treball', esc([e.centre_treball, e.ct_nom, [e.ct_via, e.ct_numero].filter(Boolean).join(' '), e.ct_resta, e.ct_codi_postal].filter(Boolean).join(' · '))],
+          ['Formulari omplert per', esc([e.contacte, e.telefon_contacte].filter(Boolean).join(' · ')) + (e.email ? `<br>${mail(e.email)}` : '')],
+          ['Marca de temps', esc(U.fmtFecha(e.data_alta))],
+          ['Responsable', esc([e.resp_nom, e.resp_carrec, e.resp_dni].filter(Boolean).join(' · ')) + (e.resp_email ? `<br>${mail(e.resp_email)}` : '') + (e.resp_telefon ? `<br>${esc(e.resp_telefon)}${e.resp_extensio ? ` (ext. ${esc(e.resp_extensio)})` : ''}` : '')],
+          ['Responsable i tutor/a són la mateixa persona?', esc(e.mateixa_persona)],
+          ['Tutor/a', esc([e.tutor_nom, e.tutor_carrec, e.tutor_dni].filter(Boolean).join(' · ')) + (e.tutor_email ? `<br>${mail(e.tutor_email)}` : '') + (e.tutor_telefon ? `<br>${esc(e.tutor_telefon)}${e.tutor_extensio ? ` (ext. ${esc(e.tutor_extensio)})` : ''}` : '')],
+          ['Observacions', esc(e.observacions)],
+        ]) + (e._origen === 'cicle' ? `<p class="nota nota-aviso">Aquesta empresa només surt a les pestanyes dels cicles: encara no ha omplert el formulari d'empreses (import_empresa).</p>` : ''))}
+        ${C.tarjeta('Seguiment CRM', C.ficha([
+          ['Etapa', C.chip(e.etapa_crm)], ['Responsable al centre', esc(D.nomTutor(e.responsable_id))], ['Proper contacte', properContacte(e)],
+          ['Origen', esc(e.origen)], ['Sector', esc(e.sector)], ['Web', e.web ? `<a href="${esc(e.web)}" target="_blank" rel="noopener">${esc(e.web)}</a>` : ''],
+          ['Notes', esc(e.descripcio)],
         ]))}
         ${C.tarjeta('Conveni i places', C.ficha([
           ['Estat', conveni(e)], ['Núm. de conveni', esc(e.conveni_num)], ['Vigència', esc(e.conveni_vigencia ? U.fmtFecha(e.conveni_vigencia) : '')],

@@ -7,6 +7,9 @@
  *  2. Identifica el perfil de l'usuari (Regles.resoldreUsuari).
  *  3. Retorna NOMÉS les dades que aquest perfil pot veure i valida cada canvi (Regles.gs).
  *
+ * Base de dades: el full de càlcul de coordinació de l'institut (import_empresa, form_alumnat, Tutors i
+ * una pestanya per cicle). Llibre.gs el tradueix a les taules del portal i hi escriu respectant el format.
+ *
  * Configuració (Configuració del projecte > Propietats de l'script):
  *  - GOOGLE_CLIENT_ID  ID de client OAuth (el mateix que js/config.js). Obligatori.
  *  - SHEET_ID          ID del Full de càlcul. Opcional si l'script està vinculat al full.
@@ -35,8 +38,7 @@ function doPost(e) {
         var r = Regles.registrarEmpresa(tot, nouEmail, cos.dades || {});
         var sal = Utilities.getUuid().replace(/-/g, '').slice(0, 16);
         r.usuari.contrasenya = Regles.formatContrasenya(sal, sha256Hex_(Regles.textHash(sal, cos.contrasenya)));
-        escriureFila_('Empreses', r.empresa);
-        escriureFila_('Usuaris', r.usuari);
+        desarTaula_(tot, 'Usuaris', r.usuari);
         return { ok: true };
       });
     }
@@ -49,7 +51,7 @@ function doPost(e) {
         var fila = Regles.autoritzarContrasenya(tot, usuari, cos.id, cos.contrasenya);
         var sal = Utilities.getUuid().replace(/-/g, '').slice(0, 16);
         fila.contrasenya = Regles.formatContrasenya(sal, sha256Hex_(Regles.textHash(sal, cos.contrasenya)));
-        escriureFila_('Usuaris', fila);
+        desarTaula_(tot, 'Usuaris', fila);
         return { ok: true };
       });
     }
@@ -58,8 +60,7 @@ function doPost(e) {
       return ambBloqueig_(function () {
         var tot = llegirTot_();
         var r = Regles.registrarEmpresa(tot, email, cos.dades || {});
-        escriureFila_('Empreses', r.empresa);
-        escriureFila_('Usuaris', r.usuari);
+        desarTaula_(tot, 'Usuaris', r.usuari);
         return { ok: true };
       });
     }
@@ -82,10 +83,9 @@ function doPost(e) {
           avisats = avisarNovaOferta_(tot, fila);
           fila.notificada = Regles.avuiIso();
         }
-        escriureFila_(cos.taula, fila);
-        var resposta = JSON.parse(JSON.stringify(fila));
-        delete resposta.contrasenya; // el hash no surt mai del servidor
-        return { fila: resposta, avisats: avisats };
+        desarTaula_(tot, cos.taula, fila);
+        // Només es retorna l'id: el portal torna a demanar les dades filtrades pel seu perfil
+        return { fila: { id: fila.id }, avisats: avisats };
       });
     }
 
@@ -94,7 +94,7 @@ function doPost(e) {
         var tot = llegirTot_();
         var usuari = Regles.resoldreUsuari(tot, email);
         Regles.autoritzarEsborrar(tot, usuari, cos.taula, cos.id);
-        esborrarFila_(cos.taula, cos.id);
+        aplicarOps_(Llibre.operacionsEsborrar(LLIBRE_, tot, cos.taula, cos.id));
         return { ok: true };
       });
     }
@@ -184,66 +184,64 @@ function llibre_() {
   return id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
 }
 
+var LLIBRE_ = null; // còpia en memòria del full de càlcul ({ pestanya: [[valors]] }) d'aquesta petició
+
 function aText_(v) {
-  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
-  return v === null || v === undefined ? '' : String(v);
+  if (v instanceof Date) {
+    var tz = Session.getScriptTimeZone();
+    var hora = Utilities.formatDate(v, tz, 'HH:mm');
+    return Utilities.formatDate(v, tz, 'yyyy-MM-dd') + (hora !== '00:00' ? ' ' + hora : '');
+  }
+  return v === null || v === undefined ? '' : v;
 }
 
+/** Llegeix totes les pestanyes i les tradueix a les taules del portal (Llibre.gs). */
 function llegirTot_() {
-  var llibre = llibre_();
-  var tot = {};
-  Regles.TAULES.forEach(function (t) {
-    var h = llibre.getSheetByName(t);
-    if (!h || h.getLastRow() < 1) { tot[t] = []; return; }
-    var valors = h.getDataRange().getValues();
-    var cap = valors.shift().map(String);
-    tot[t] = valors
-      .filter(function (f) { return f.some(function (c) { return c !== ''; }); })
-      .map(function (f) {
-        var o = {};
-        cap.forEach(function (c, i) { if (c) o[c] = aText_(f[i]); });
-        return o;
-      });
+  LLIBRE_ = {};
+  llibre_().getSheets().forEach(function (h) {
+    if (h.getLastRow() < 1) { LLIBRE_[h.getName()] = []; return; }
+    LLIBRE_[h.getName()] = h.getDataRange().getValues().map(function (fila) { return fila.map(aText_); });
   });
-  return tot;
+  return Llibre.llegir(LLIBRE_);
 }
 
-function full_(taula) {
-  if (Regles.TAULES.indexOf(taula) === -1) throw new Error('Taula desconeguda: ' + taula);
+function desarTaula_(tot, taula, fila) {
+  aplicarOps_(Llibre.operacionsDesar(LLIBRE_, tot, taula, fila));
+}
+
+function pestanyesPortal_() {
+  return Llibre.NATIVES.concat(Object.keys(Llibre.EXTRES).map(function (k) { return Llibre.EXTRES[k]; }));
+}
+
+/** Escriu al full de càlcul les operacions calculades per Llibre.gs. */
+function aplicarOps_(ops) {
   var llibre = llibre_();
-  var h = llibre.getSheetByName(taula);
-  if (!h) { h = llibre.insertSheet(taula); h.getRange(1, 1).setValue('id'); h.setFrozenRows(1); }
-  return h;
-}
-
-/** Insereix o actualitza (per id) una fila. Afegeix columnes noves si cal. */
-function escriureFila_(taula, fila) {
-  var h = full_(taula);
-  var cap = h.getRange(1, 1, 1, Math.max(h.getLastColumn(), 1)).getValues()[0].map(String);
-  Object.keys(fila).forEach(function (k) {
-    if (cap.indexOf(k) === -1) { cap.push(k); h.getRange(1, cap.length).setValue(k).setFontWeight('bold'); }
+  var portal = pestanyesPortal_();
+  ops.forEach(function (o) {
+    if (o.esborraFila) return;
+    var h = llibre.getSheetByName(o.full);
+    if (!h) { h = llibre.insertSheet(o.full); h.setFrozenRows(1); }
+    var delPortal = portal.indexOf(o.full) !== -1;
+    o.cel.forEach(function (c) {
+      var rang = h.getRange(c[0], c[1]);
+      var v = c[2];
+      if (v && typeof v === 'object' && v.data !== undefined) {
+        var p = String(v.data).split('-');
+        rang.setValue(v.data ? new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])) : '');
+      } else if (typeof v === 'string' && (delPortal || /^[+0]\d/.test(v))) {
+        // Text tal qual (CIF, telèfons, dates del portal...) perquè Sheets no el converteixi
+        rang.setNumberFormat('@').setValue(v);
+      } else if (typeof v === 'string' && /^-?\d+([.,]\d+)?$/.test(v)) {
+        rang.setValue(Number(v.replace(',', '.')));
+      } else {
+        rang.setValue(v);
+      }
+    });
   });
-  var colId = cap.indexOf('id');
-  var numFila = -1;
-  if (h.getLastRow() > 1) {
-    var ids = h.getRange(2, colId + 1, h.getLastRow() - 1, 1).getValues();
-    for (var i = 0; i < ids.length; i++) if (String(ids[i][0]) === String(fila.id)) { numFila = i + 2; break; }
-  }
-  if (numFila === -1) numFila = h.getLastRow() + 1;
-  var valors = cap.map(function (c) { return fila[c] !== undefined ? fila[c] : ''; });
-  // S'escriu com a text perquè Sheets no converteixi dates, CIF o telèfons
-  h.getRange(numFila, 1, 1, cap.length).setNumberFormat('@').setValues([valors]);
-}
-
-function esborrarFila_(taula, id) {
-  var h = full_(taula);
-  if (h.getLastRow() < 2) return;
-  var cap = h.getRange(1, 1, 1, h.getLastColumn()).getValues()[0].map(String);
-  var colId = cap.indexOf('id');
-  var ids = h.getRange(2, colId + 1, h.getLastRow() - 1, 1).getValues();
-  for (var i = 0; i < ids.length; i++) {
-    if (String(ids[i][0]) === String(id)) { h.deleteRow(i + 2); return; }
-  }
+  ops.filter(function (o) { return o.esborraFila; })
+    .sort(function (a, b) { return b.esborraFila - a.esborraFila; })
+    .forEach(function (o) { var h = llibre.getSheetByName(o.full); if (h) h.deleteRow(o.esborraFila); });
+  SpreadsheetApp.flush();
 }
 
 /**

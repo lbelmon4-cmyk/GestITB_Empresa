@@ -38,7 +38,7 @@ window.Vistes = window.Vistes || {};
       campos: [
         ...(esAdmin ? [{ clave: '_empresa', titulo: 'Empresa', requerido: true, completo: true, lista: empreses.map((e) => e.nom),
           defecto: v0.empresa_id ? D.nomEmpresa(v0.empresa_id) : '',
-          ayuda: "Escriu per cercar-la. Si no existeix, es crearà al CRM amb aquest nom." }] : []),
+          ayuda: "Escriu per cercar-la entre les empreses de la pestanya import_empresa." }] : []),
         { clave: 'titol', titulo: "Títol de l'oferta", requerido: true, completo: true },
         { clave: 'cicles', titulo: 'Cicle/s', tipo: 'checks', opciones: D.cicles(), requerido: true },
         { clave: 'descripcio', titulo: "Descripció de l'oferta", tipo: 'textarea', requerido: true, ayuda: 'Tasques, tecnologies, què es valorarà…' },
@@ -57,11 +57,7 @@ window.Vistes = window.Vistes || {};
         if (esAdmin) {
           const nom = String(_empresa || '').trim();
           let e = empreses.find((x) => U.normaliza(x.nom) === U.normaliza(nom));
-          if (!e) {
-            if (!confirm(`«${nom}» no és al CRM. Vols crear-la com a empresa nova i publicar-hi l'oferta?`)) throw new Error("Tria una empresa de la llista o confirma que la vols crear");
-            e = await D.desar('Empreses', { nom, etapa_crm: 'Interessada', conveni_estat: 'Sense conveni', data_alta: U.iso(U.hoy()), origen: 'Altres', places: dades.places || 1 });
-            C.aviso(`Empresa «${nom}» creada al CRM`);
-          }
+          if (!e) throw new Error(`«${nom}» no és a la llista d'empreses. Tria'n una de la llista (si és nova, primer ha d'omplir el formulari d'empreses).`);
           dades.empresa_id = e.id;
         }
         const desada = await D.desar('Ofertes', { ...(o || {}), ...dades });
@@ -243,7 +239,7 @@ window.Vistes = window.Vistes || {};
     const entrevistes = U.ordenar(cs.filter((c) => c.entrevista_data && U.diasDesdeHoy(c.entrevista_data) >= 0 && !['Rebutjada', 'Retirada'].includes(c.estat)), 'entrevista_data');
     const acceptadesSensePractica = rol() === 'admin' ? cs.filter((c) => c.estat === 'Acceptada' && !D.taula('Practiques').some((p) => p.alumne_id === c.alumne_id && p.empresa_id === (D.perId('Ofertes', c.oferta_id) || {}).empresa_id)) : [];
     el.innerHTML = `
-      ${rol() === 'tutor_empresa' ? '<p class="intro">Estat de les candidatures a les ofertes de la teva empresa (només consulta).</p>' : ''}
+      ${rol() === 'tutor_empresa' ? '<p class="intro">Estat de les candidatures a les ofertes de la teva empresa (només consulta).</p>' : rol() === 'tutor_centre' ? '<p class="intro">Estat de les candidatures del teu alumnat (només consulta).</p>' : ''}
       <div class="kpis">
         ${C.kpi('Actives', actives(cs).length, 'enviades, en revisió, entrevista o finalistes')}
         ${C.kpi('Properes entrevistes', entrevistes.length, entrevistes[0] ? `la propera: ${esc(U.fmtDataHora(entrevistes[0].entrevista_data))}` : '')}
@@ -285,6 +281,7 @@ window.Vistes = window.Vistes || {};
       ${e.web ? `<p><a href="${esc(e.web)}" target="_blank" rel="noopener">Web de l'empresa</a></p>` : ''}
       <footer>${meva ? `<a href="#/les-meves-candidatures">Veure la meva candidatura</a>`
         : tancada ? '<span class="tenue">Inscripcions tancades</span>'
+        : jo.formulari_complet !== 'Sí' ? '<a href="#/perfil" class="boton secundario">Omple el formulari per apuntar-t\'hi</a>'
         : `<button type="button" class="boton" data-inscriu="${o.id}">M'hi apunto</button>`}</footer>
     </article>`;
   };
@@ -296,6 +293,7 @@ window.Vistes = window.Vistes || {};
     const practica = D.practicaActual(jo.id);
     el.innerHTML = `
       ${practica && ['En curs', "Pendent d'inici"].includes(practica.estat) ? `<div class="nota">Ja tens pràctica assignada a <strong>${esc(D.nomEmpresa(practica.empresa_id))}</strong>.</div>` : ''}
+      ${jo.formulari_complet !== 'Sí' ? `<div class="nota nota-critic"><strong>Abans d'apuntar-te a una oferta has d'omplir el formulari de pràctiques de l'alumnat.</strong> <a href="#/perfil">Mira com fer-ho</a>.</div>` : ''}
       <p class="intro">Ofertes per al teu cicle (<strong>${esc(jo.cicle)}</strong>). Quan t'hi apuntis, l'empresa veurà el teu nom, correu, cicle i CV.</p>
       <div class="herramientas">
         <input type="search" id="oq" placeholder="Cerca per empresa, tecnologia, població…" value="${esc(filtreOfertes.q)}" aria-label="Cerca">
