@@ -25,7 +25,6 @@ var Regles = (function () {
   var esTutor = function (u) { return u && (u.rol === 'tutor_centre' || u.rol === 'tutor_empresa'); };
 
   // Camps que cada perfil pot veure d'altres taules
-  var CAMPS_ALUMNE_FIXOS = ['nom', 'cognoms', 'email', 'grup', 'ras1', 'ras2', 'nota', 'faltes'];
   var CAMPS_EMPRESA_PUBLICS = ['id', 'nom', 'sector', 'poblacio', 'adreca', 'web', 'descripcio'];
   var CAMPS_ALUMNE_PER_EMPRESA = ['id', 'nom', 'cognoms', 'email', 'telefon', 'cicle', 'grup', 'curs', 'cv_url'];
   var CAMPS_ALUMNE_PER_TUTOR = CAMPS_ALUMNE_PER_EMPRESA.concat(['modalitat', 'tutor_centre_id', 'formulari_complet', 'mail_personal',
@@ -191,12 +190,17 @@ var Regles = (function () {
   /** Cada acord (pràctica) ha de tenir un/a tutor/a de l'institut i un/a tutor/a de la mateixa empresa. */
   function validarPractica(tot, p) {
     if (!p.alumne_id) throw error("Selecciona l'alumne/a");
+    var al = perId(tot.Alumnes || [], p.alumne_id);
+    if (!al) throw error('Alumne/a no trobat');
+    if (al.formulari_complet !== 'Sí') throw error("L'alumne/a no té el formulari complet: no es pot fer l'acord");
     if (!p.empresa_id) throw error("Selecciona l'empresa");
     var tc = perId(tot.Tutors || [], p.tutor_centre_id);
     if (!tc || tc.tipus !== 'Centre') throw error("Assigna un/a tutor/a de l'institut (pestanya Tutors)");
     var te = perId(tot.Tutors || [], p.tutor_empresa_id);
     if (!te || te.tipus !== 'Empresa') throw error("Assigna un/a tutor/a d'empresa (import_empresa)");
     if (te.empresa_id !== p.empresa_id) throw error("El tutor/a d'empresa ha de ser de l'empresa de l'acord");
+    if (!text(p.data_inici) || !text(p.data_fi)) throw error("Indica la data d'inici i la data de fi");
+    if (!text(p.modalitat)) throw error("Indica l'estat de l'alumne/a");
   }
 
   /**
@@ -215,8 +219,11 @@ var Regles = (function () {
 
     if (u.rol === 'admin' && !u.pendent) {
       // De l'alumnat existent, el portal no modifica nom, correu, grup, RAs no superats, nota ni faltes
-      if (taula === 'Alumnes' && !existent) throw error("L'alumnat no es dona d'alta des del portal: s'afegeix al full de coordinació");
-      if (taula === 'Alumnes') CAMPS_ALUMNE_FIXOS.forEach(function (c) { delete fila[c]; });
+      if (taula === 'Alumnes') {
+        // L'alumnat no es modifica des del portal: només el seguiment mensual (la resta es fa creant l'acord)
+        if (!existent) throw error("L'alumnat no es dona d'alta des del portal: s'afegeix al full de coordinació");
+        Object.keys(fila).forEach(function (k) { if (k !== 'id' && CAMPS_SEGUIMENT_MENSUAL.indexOf(k) === -1) delete fila[k]; });
+      }
       Object.keys(fila).forEach(function (k) { base[k] = text(fila[k]); });
       if (taula === 'Candidatures') { validarCandidatura(base); base.data_actualitzacio = avuiIso(); }
       if (taula === 'Ofertes') validarOferta(base);
