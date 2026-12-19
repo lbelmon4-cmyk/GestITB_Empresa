@@ -40,31 +40,19 @@ CICLES = {
     "DAW": ("Desenvolupament d'Aplicacions Web", ["Desenvolupament de programari", "Agència digital"]),
 }
 
+# Dades de mostra reduïdes: només el cicle de DAW (10 empreses, 10 alumnes)
 EMPRESES = [
     ("Nexum Software SL", "Desenvolupament de programari"), ("Bitàcola Apps SL", "Desenvolupament de programari"),
     ("Codeport Barcelona SL", "Desenvolupament de programari"), ("Llum Digital SCCL", "Agència digital"),
     ("Pixelària Studio SL", "Agència digital"), ("Marea Comunicació SL", "Agència digital"),
-    ("Xarxa Segura SL", "Ciberseguretat"), ("Escut Cyber SL", "Ciberseguretat"),
-    ("Datacentre Vallès SA", "Sistemes i xarxes"), ("Fibranet Telecom SL", "Sistemes i xarxes"),
-    ("Servitec Informàtica SL", "Suport tècnic"), ("Reparaclick SL", "Suport tècnic"),
-    ("Consultoria Àgora TIC SL", "Consultoria TIC"), ("Grup Dàlia Consulting SA", "Consultoria TIC"),
-    ("BotigaVerda SL", "Comerç electrònic"), ("Mercat Online BCN SL", "Comerç electrònic"),
-    ("Ajuntament de Sant Feliu (TIC)", "Sistemes i xarxes"), ("Hospital Demo (Informàtica)", "Suport tècnic"),
     ("Cloudia Systems SL", "Desenvolupament de programari"), ("Ritme Media SL", "Agència digital"),
-    ("Logística Mediterrània SA", "Consultoria TIC"), ("Kernel Lab SL", "Ciberseguretat"),
-    ("Pixel Forge Games SL", "Videojocs"), ("Lúdic Barcelona SL", "Videojocs"), ("Drac Interactive SL", "Videojocs"),
-    ("Animatek 3D SL", "Animació 3D"), ("Estudi Volum SL", "Animació 3D"), ("Render Mediterrani SL", "Animació 3D"),
 ]
 # Empreses en prospecció (encara no col·laboren)
 PROSPECTES = [
-    ("Quàntic Robotics SL", "Desenvolupament de programari"), ("Vermut Creatiu SL", "Agència digital"),
-    ("Hostalnet SL", "Sistemes i xarxes"), ("Ciberdefensa Ibèrica SA", "Ciberseguretat"),
-    ("Taller Web Gràcia SL", "Agència digital"), ("Realitat Virtual Lab SL", "Animació 3D"),
-    ("Innova Edtech SL", "Desenvolupament de programari"), ("Suport 24h SL", "Suport tècnic"),
-    ("Clúster Fintech BCN", "Consultoria TIC"), ("Indie Cat Games SL", "Videojocs"),
-    ("Arquitectura Núvol SL", "Sistemes i xarxes"), ("GameForge Studio SL", "Desenvolupament de programari"),
-    ("Mobilitat Verda SA", "Consultoria TIC"), ("Seguretat Pime SL", "Ciberseguretat"),
+    ("Taller Web Gràcia SL", "Agència digital"), ("Innova Edtech SL", "Desenvolupament de programari"),
 ]
+# Alumnat de DAW: 5 fent pràctiques, 2 pendents d'iniciar-les i 3 cercant (amb candidatures a ofertes)
+TRAMS_ALUMNAT = ["en_curs"] * 5 + ["pendent"] * 2 + ["cercant"] * 3
 ETAPES = ["Identificada", "Contactada", "Interessada", "Negociant conveni", "Col·laboradora", "Descartada"]
 ORIGENS = ["Antic alumne", "Fira d'empreses", "LinkedIn", "Recomanació", "Borsa de treball", "L'empresa ens va contactar"]
 POBLACIONS = ["Barcelona", "Barcelona", "Barcelona", "L'Hospitalet", "Badalona", "Sabadell", "Terrassa",
@@ -74,8 +62,6 @@ CARRERS = ["c/ Pujades", "c/ Llacuna", "av. Diagonal", "c/ Bolívia", "c/ Tànge
 
 TUTORS_CENTRE = [
     ("TC01", "Lluís Belmonte", "Informàtica"), ("TC02", "Montse Arnau", "Informàtica"),
-    ("TC03", "Jordi Ribas", "Informàtica"), ("TC04", "Núria Pujol", "Informàtica"),
-    ("TC05", "Carles Domènech", "Videojocs i Animació"), ("TC06", "Rosa Comas", "Videojocs i Animació"),
 ]
 DOCUMENTS = ["Acord de formació", "Pla d'activitats", "Fitxa de seguiment", "Avaluació de l'empresa", "Enquesta de satisfacció"]
 
@@ -139,7 +125,7 @@ def main():
 
     # Empreses en prospecció
     for k, (nom, sector) in enumerate(PROSPECTES, len(EMPRESES) + 1):
-        etapa = random.choices(ETAPES[:4] + ETAPES[5:], weights=[4, 4, 3, 2, 1])[0]
+        etapa = ["Contactada", "Interessada"][(k - len(EMPRESES) - 1) % 2]
         domini = slug(nom.split()[0]) + ".cat"
         empreses.append({
             "id": f"E{k:02d}", "nom": nom, "cif": f"B{random.randint(10_000_000, 99_999_999)}" if random.random() < 0.6 else "",
@@ -178,19 +164,19 @@ def main():
     # Alumnat
     alumnes, usats = [], set()
     grups = {"SMX": ["SMX2A", "SMX2B"], "ASIX": ["ASIX2A"], "DAM": ["DAM2A"], "DAMV": ["DAMV2A"], "A3D": ["A3D2A"], "DAW": ["DAW2A"]}
-    tutor_cicle = {"DAM": ["TC01", "TC02"], "DAW": ["TC03"], "ASIX": ["TC04", "TC02"], "SMX": ["TC03", "TC04"], "DAMV": ["TC05"], "A3D": ["TC06", "TC05"]}
-    for k in range(1, 81):
+    tutor_cicle = {c: ["TC01", "TC02"] for c in CICLES}
+    for k in range(1, len(TRAMS_ALUMNAT) + 1):
         while True:
             nom, c1, c2 = random.choice(NOMS), random.choice(COGNOMS), random.choice(COGNOMS)
             if (nom, c1, c2) not in usats:
                 usats.add((nom, c1, c2))
                 break
-        cicle = random.choices(list(CICLES), weights=[12, 10, 12, 14, 10, 9])[0]
+        cicle = "DAW"
         alumnes.append({
             "id": f"A{k:03d}", "nom": nom, "cognoms": f"{c1} {c2}", "dni": dni(),
             "email": f"{slug(nom)}.{slug(c1)}{k}@alumnes.itb.cat", "telefon": tel(),
             "cicle": cicle, "grup": random.choice(grups[cicle]), "curs": "2026-2027",
-            "tutor_centre_id": random.choice(tutor_cicle[cicle]),
+            "tutor_centre_id": tutor_cicle[cicle][0 if k <= 6 else 1],
             "data_naixement": iso(date(random.randint(2000, 2007), random.randint(1, 12), random.randint(1, 28))),
             "cv_url": "",
             "observacions": random.choice(["", "", "", "", "Necessita empresa a prop de Sabadell", "Busca horari de tarda",
@@ -201,16 +187,15 @@ def main():
     # Pràctiques
     places_lliures = {e["id"]: e["places"] for e in empreses}
     practiques, seguiments, documents = [], [], []
-    for a in alumnes:
-        if random.random() < 0.15:
-            continue  # alumne/a encara sense plaça
+    for a, tram in zip(alumnes, TRAMS_ALUMNAT):
+        if tram == "cercant":
+            continue  # alumne/a encara sense plaça: busca entre les ofertes
         sectors = CICLES[a["cicle"]][1]
         candidates = [e for e in empreses if e["etapa_crm"] == "Col·laboradora" and e["sector"] in sectors and places_lliures[e["id"]] > 0]
         if not candidates:
             continue
         e = random.choice(candidates)
         places_lliures[e["id"]] -= 1
-        tram = random.choices(["finalitzada", "en_curs", "pendent", "cancel"], weights=[15, 50, 30, 4])[0]
         hores = random.choice([350, 400, 500])
         if tram == "finalitzada":
             ini = date(2026, 3, 2) + timedelta(days=random.randint(0, 20)); fi = ini + timedelta(days=random.randint(80, 100))
@@ -302,7 +287,7 @@ def main():
     for e in empreses:
         if e["etapa_crm"] not in ("Col·laboradora", "Negociant conveni"):
             continue
-        for _ in range(random.choice([1, 1, 2])):
+        for _ in range(1):
             estat = random.choices(["Publicada", "Tancada", "Esborrany"], weights=[7, 2, 1])[0]
             if e["etapa_crm"] == "Negociant conveni":
                 estat = "Esborrany"
@@ -311,7 +296,7 @@ def main():
                 "id": f"O{len(ofertes) + 1:03d}", "empresa_id": e["id"],
                 "titol": random.choice(TITOLS.get(e["sector"], ["Pràctiques al departament TIC"])),
                 "descripcio": "Incorporació a l'equip per participar en projectes reals amb un tutor/a assignat. Es valorarà la proactivitat i les ganes d'aprendre.",
-                "cicles": ";".join(cicles_de_sector.get(e["sector"], [])), "places": random.choice([1, 1, 2, 3]),
+                "cicles": "DAW", "places": random.choice([1, 1, 2, 3]),
                 "data_inici": iso(ini), "data_fi": iso(ini + timedelta(days=95)),
                 "horari": random.choice(["Dl-Dv 9:00-14:00", "Dl-Dv 8:00-15:00", "Dl-Dj 15:00-20:00"]),
                 "presencialitat": random.choice(["Presencial", "Presencial", "Híbrida"]), "ubicacio": e["poblacio"],
@@ -356,7 +341,7 @@ def main():
                 nova_candidatura(a, o, random.choice(["Rebutjada", "Retirada"]), AVUI - timedelta(days=random.randint(30, 90)))
         elif a["id"] not in finalitzats:
             publicades = [o for o in afins if o["estat"] == "Publicada"]
-            for o in random.sample(publicades, k=min(random.randint(0, 3), len(publicades))):
+            for o in random.sample(publicades, k=min(random.randint(1, 3), len(publicades))):
                 nova_candidatura(a, o, random.choices(["Enviada", "En revisió", "Entrevista", "Finalista", "Rebutjada"], weights=[4, 3, 2, 2, 1])[0],
                                  AVUI - timedelta(days=random.randint(1, 40)))
 
@@ -536,9 +521,10 @@ def exportar_format_institut(t, tutor_demo):
     forms = {}
     r = 2
     for a in t["Alumnes"]:
-        if a["id"] != alumne_demo and random.random() < 0.12:
+        # L'alumnat que busca empresa (i s'apunta a ofertes) té el formulari complet
+        if a["id"] != alumne_demo and a["id"] in practica and random.random() < 0.12:
             continue  # encara no l'ha omplert
-        incomplet = a["id"] != alumne_demo and random.random() < 0.08
+        incomplet = a["id"] != alumne_demo and a["id"] in practica and random.random() < 0.08
         v = {
             "Marca de temps": datetime(2026, 9, random.randint(10, 30), random.randint(8, 21), random.randint(0, 59)),
             "Adreça electrònica": a["email"], "Informació relativa sobre la protecció de dades.": "Accepto",

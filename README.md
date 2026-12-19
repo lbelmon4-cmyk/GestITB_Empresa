@@ -111,6 +111,10 @@ repositori privat.
 
 ## Regenerar les dades de mostra
 
+Les dades de mostra són poques perquè es vegi tot clar: només el cicle de DAW, amb 10 empreses (8 col·laboradores
+i 2 en prospecció) i 10 alumnes (5 fent pràctiques, 2 amb la pràctica pendent d'iniciar i 3 cercant empresa amb
+candidatures a ofertes). Es poden canviar al principi de `scripts/generar_dades.py`.
+
 ```bash
 pip install openpyxl
 python3 scripts/generar_dades.py
