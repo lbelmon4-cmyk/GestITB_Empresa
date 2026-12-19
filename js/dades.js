@@ -11,7 +11,7 @@
 const D = (() => {
   const CFG = window.CONFIG || {};
   const mode = CFG.API_URL ? 'api' : 'demo';
-  const CLAU_DADES = 'gestitb-demo-llibre-v3'; // v3: el format del full de coordinació de l'institut
+  const CLAU_DADES = 'gestitb-demo-llibre-v4'; // v4: dades de mostra reduïdes (només DAW)
   try { ['gestitb-demo-dades-v1', 'gestitb-demo-dades-v2'].forEach((k) => localStorage.removeItem(k)); } catch (e) { /* res */ }
   const CLAU_SESSIO = mode === 'demo' ? 'gestitb-demo-sessio' : 'gestitb-token';
 

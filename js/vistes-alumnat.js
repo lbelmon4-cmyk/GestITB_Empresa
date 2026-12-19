@@ -172,12 +172,13 @@ window.Vistes = window.Vistes || {};
   };
 
   // ---------- Alumnat per cicle (admin) ----------
-  let cicleActiu = 'SMX';
+  let cicleActiu = null;
   V.alumnat = (el) => {
     const alumnes = D.taula('Alumnes');
     const cicles = D.cicles();
     const perCicle = U.agrupar(alumnes, 'cicle');
-    if (cicleActiu !== 'Tots' && !cicles.includes(cicleActiu)) cicleActiu = cicles[0];
+    // Per defecte, el primer cicle que té alumnat
+    if (cicleActiu !== 'Tots' && !cicles.includes(cicleActiu)) cicleActiu = cicles.find((c) => (perCicle[c] || []).length) || cicles[0];
     const files = cicleActiu === 'Tots' ? alumnes : (perCicle[cicleActiu] || []);
     const comptes = U.agrupar(files, (a) => D.estatAlumne(a.id));
     el.innerHTML = `
