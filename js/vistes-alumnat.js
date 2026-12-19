@@ -19,25 +19,17 @@ window.Vistes = window.Vistes || {};
   // Camps de la pestanya del cicle que el portal no modifica (els gestiona coordinació al full)
   V.CAMPS_ALUMNE_FIXOS = ['nom', 'email', 'grup', 'ras1', 'ras2', 'nota', 'faltes'];
   V.formAlumne = (a) => {
-    const nou = !a;
-    const valors = { ...(a || {}) };
-    const fixos = nou ? '' : C.ficha([
+    const valors = { ...a };
+    const fixos = C.ficha([
       ['Alumne/a', esc(a.nom)], ['Correu', esc(a.email)], ['Grup', esc(a.grup)],
       ['RAs no superats', esc([a.ras1 !== '' && a.ras1 != null ? `RAs1: ${a.ras1}` : '', a.ras2 !== '' && a.ras2 != null ? `RAs2: ${a.ras2}` : ''].filter(Boolean).join(' · '))],
       ['Nota', esc(a.nota)], ['Faltes', esc(a.faltes)],
     ]);
     C.formulario({
-      titulo: nou ? 'Nou alumne/a' : `Edita ${D.nomAlumne(a)}`,
-      intro: nou ? 'Es desa com una fila nova a la pestanya del cicle al full de coordinació.'
-        : `Aquestes dades no es poden modificar des del portal:${fixos}`,
+      titulo: `Edita ${D.nomAlumne(a)}`,
+      intro: `Aquestes dades no es poden modificar des del portal:${fixos}`,
       valores: valors,
       campos: [
-        ...(nou ? [
-          { clave: 'nom', titulo: 'Alumne/a (nom i cognoms)', requerido: true, completo: true },
-          { clave: 'email', titulo: 'Correu', tipo: 'email', requerido: true, ayuda: "És el correu amb què l'alumne/a entra al portal i el que es busca a form_alumnat." },
-          { clave: 'cicle', titulo: 'Cicle', tipo: 'select', opciones: D.cicles(), requerido: true },
-          { clave: 'grup', titulo: 'Grup' },
-        ] : []),
         { clave: 'modalitat', titulo: 'Estat', tipo: 'select', opciones: opcionsEstat(valors.modalitat) },
         { clave: 'tutor_centre_id', titulo: "Tutor/a de l'institut", tipo: 'select', opciones: D.tutorsCentre().map((t) => ({ valor: t.id, texto: t.nom })) },
         { clave: 'projecte_empresa', titulo: 'Projecte innovació: empresa' },
@@ -47,16 +39,10 @@ window.Vistes = window.Vistes || {};
         { clave: 'observacions', titulo: 'Observacions internes (portal)', tipo: 'textarea' },
       ],
       alGuardar: async (v) => {
-        const dades = nou ? v : { id: a.id, ...v };
-        const d = await D.desar('Alumnes', dades);
-        C.aviso(nou ? 'Alumne/a afegit a la pestanya del cicle' : 'Canvis desats');
-        if (nou) location.hash = `#/alumne/${d.id}`; else App.refrescar();
+        await D.desar('Alumnes', { id: a.id, ...v });
+        C.aviso('Canvis desats');
+        App.refrescar();
       },
-      alBorrar: nou ? null : async () => {
-        if (!confirm(`S'esborrarà la fila de ${D.nomAlumne(a)} de la pestanya ${a.cicle} del full de coordinació. Continuar?`)) return;
-        await D.esborrar('Alumnes', a.id); C.aviso('Alumne/a eliminat'); location.hash = '#/alumnat';
-      },
-      textoBorrar: 'Esborra la fila',
     });
   };
 
@@ -223,7 +209,7 @@ window.Vistes = window.Vistes || {};
       ],
     });
   };
-  V.alumnat.acciones = () => [{ texto: '+ Nou alumne/a', accion: () => V.formAlumne() }];
+  // L'alumnat no es crea ni s'esborra des del portal: les files són al full de coordinació
 
   // ---------- Formulari de l'alumnat (form_alumnat) ----------
   const ETIQUETES_FORM = {
