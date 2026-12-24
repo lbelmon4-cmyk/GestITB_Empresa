@@ -240,6 +240,11 @@ var Regles = (function () {
     if (!te || te.tipus !== 'Empresa') throw error("Assigna un/a tutor/a d'empresa (import_empresa)");
     if (te.empresa_id !== p.empresa_id) throw error("El tutor/a d'empresa ha de ser de l'empresa de l'acord");
     if (!text(p.data_inici) || !text(p.data_fi)) throw error("Indica la data d'inici i la data de fi");
+    if (text(p.data_fi) < text(p.data_inici)) throw error("La data de fi no pot ser anterior a la data d'inici");
+    // L'acord viu a la fila de l'alumne/a del cicle: només n'hi pot haver un per alumne/a
+    if ((tot.Practiques || []).some(function (x) { return x.alumne_id === p.alumne_id && x.id !== p.id; })) {
+      throw error("Aquest alumne/a ja té un acord: edita'l en lloc de crear-ne un altre");
+    }
     if (!text(p.modalitat)) throw error("Indica l'estat de l'alumne/a");
   }
 
@@ -281,6 +286,8 @@ var Regles = (function () {
       if (taula === 'Festius') {
         if (!esData(fila.data || base.data)) throw error('Indica la data');
         if (TIPUS_FESTIU.indexOf(fila.tipus || base.tipus) === -1) throw error('Tria el tipus de dia');
+        var dataF = text(fila.data || base.data);
+        if ((tot.Festius || []).some(function (x) { return text(x.data) === dataF && x.id !== base.id; })) throw error('Aquest dia ja és al calendari escolar');
       }
       Object.keys(fila).forEach(function (k) { base[k] = text(fila[k]); });
       if (taula === 'Candidatures') { validarCandidatura(base); base.data_actualitzacio = avuiIso(); }
