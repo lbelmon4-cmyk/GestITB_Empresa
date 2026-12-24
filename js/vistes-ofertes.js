@@ -30,10 +30,13 @@ window.Vistes = window.Vistes || {};
     const nova = !o;
     const esAdmin = rol() === 'admin';
     const empreses = U.ordenar(D.taula('Empreses'), 'nom');
-    const v0 = o || { estat: 'Publicada', places: 1, presencialitat: 'Presencial', ...defectes };
+    const v0 = o || { estat: esAdmin ? 'Publicada' : 'Pendent de validar', places: 1, presencialitat: 'Presencial', ...defectes };
+    const estats = esAdmin ? Regles.ESTATS_OFERTA : Regles.ESTATS_OFERTA_EMPRESA;
     C.formulario({
       titulo: nova ? 'Nova oferta de pràctiques' : `Edita l'oferta «${o.titol}»`,
-      intro: "En publicar-la, l'oferta apareix a l'alumnat dels cicles marcats i se li envia un avís per correu.",
+      intro: esAdmin
+        ? "En publicar-la, l'oferta apareix a l'alumnat dels cicles marcats i se li envia un avís per correu."
+        : "Coordinació revisarà l'oferta. Quan la validi, es publicarà i s'avisarà per correu l'alumnat dels cicles marcats.",
       valores: v0,
       campos: [
         ...(esAdmin ? [{ clave: '_empresa', titulo: 'Empresa', requerido: true, completo: true, lista: empreses.map((e) => e.nom),
@@ -42,6 +45,7 @@ window.Vistes = window.Vistes || {};
         { clave: 'titol', titulo: "Títol de l'oferta", requerido: true, completo: true },
         { clave: 'cicles', titulo: 'Cicle/s', tipo: 'checks', opciones: D.cicles(), requerido: true },
         { clave: 'descripcio', titulo: "Descripció de l'oferta", tipo: 'textarea', requerido: true, ayuda: 'Tasques, tecnologies, què es valorarà…' },
+        { clave: 'requeriments', titulo: 'Requeriments', tipo: 'textarea', ayuda: "Coneixements, idiomes, carnet de conduir… el que ha de complir l'alumne/a." },
         { clave: 'places', titulo: 'Places', tipo: 'number', min: 1 },
         { clave: 'presencialitat', titulo: 'Presencialitat', tipo: 'select', opciones: PRESENCIALITAT },
         { clave: 'data_inici', titulo: "Data d'inici", tipo: 'date' },
@@ -49,7 +53,9 @@ window.Vistes = window.Vistes || {};
         { clave: 'horari', titulo: 'Horari', ayuda: 'Ex.: Dl-Dv 9:00-14:00' },
         { clave: 'ubicacio', titulo: 'Ubicació' },
         { clave: 'data_limit', titulo: "Inscripció fins al", tipo: 'date' },
-        { clave: 'estat', titulo: 'Estat', tipo: 'select', opciones: Regles.ESTATS_OFERTA, requerido: true, ayuda: "«Esborrany» no la veu l'alumnat; «Tancada» deixa d'admetre inscripcions." },
+        { clave: 'estat', titulo: 'Estat', tipo: 'select', opciones: estats, requerido: true,
+          ayuda: esAdmin ? "«Esborrany» i «Pendent de validar» no les veu l'alumnat; «Publicada» l'envia a l'alumnat; «Tancada» deixa d'admetre inscripcions."
+            : "«Esborrany» la guarda sense enviar-la; «Pendent de validar» l'envia a coordinació perquè la publiqui." },
       ],
       textoGuardar: nova ? 'Desa l\'oferta' : 'Desa',
       alGuardar: async (v) => {
@@ -61,7 +67,8 @@ window.Vistes = window.Vistes || {};
           dades.empresa_id = e.id;
         }
         const desada = await D.desar('Ofertes', { ...(o || {}), ...dades });
-        if (D.darrerAvis) mostrarAvis(); else C.aviso(nova ? 'Oferta creada' : 'Oferta desada');
+        if (D.darrerAvis) mostrarAvis();
+        else C.aviso(!esAdmin && dades.estat === 'Pendent de validar' ? "Oferta enviada a coordinació perquè la validi" : nova ? 'Oferta creada' : 'Oferta desada');
         if (nova) location.hash = `#/oferta/${desada.id}`; else App.refrescar();
       },
       alBorrar: nova ? null : async () => { await D.esborrar('Ofertes', o.id); C.aviso('Oferta eliminada'); location.hash = '#/ofertes'; },
@@ -87,7 +94,7 @@ window.Vistes = window.Vistes || {};
       filas: ofertes,
       exportar: 'ofertes',
       ordenInicial: { clave: 'data_publicacio', dir: -1 },
-      buscar: (o) => `${o.titol} ${D.nomEmpresa(o.empresa_id)} ${o.cicles} ${o.descripcio}`,
+      buscar: (o) => `${o.titol} ${D.nomEmpresa(o.empresa_id)} ${o.cicles} ${o.descripcio} ${o.requeriments || ''}`,
       filtros: [
         { titulo: 'Estat', clave: 'estat', opciones: Regles.ESTATS_OFERTA },
         { titulo: 'Cicle', valor: (o) => o.cicles, opciones: U.unicos(ofertes, 'cicles') },
@@ -110,15 +117,16 @@ window.Vistes = window.Vistes || {};
 
   // ---------- Accions sobre candidatures ----------
   function accions(c) {
-    if (!potGestionar() || ['Retirada'].includes(c.estat)) return '';
+    if (!potGestionar()) return '';
     const b = (accio, text, classe = 'secundario') => `<button type="button" class="boton mini ${classe}" data-accio="${accio}" data-id="${c.id}">${text}</button>`;
     const out = [];
-    if (c.estat === 'Enviada') out.push(b('revisio', 'En revisió'));
-    if (!['Finalista', 'Acceptada', 'Rebutjada'].includes(c.estat)) out.push(b('finalista', '★ Finalista'));
-    if (!['Acceptada', 'Rebutjada'].includes(c.estat)) out.push(b('entrevista', c.entrevista_data ? 'Canvia entrevista' : 'Agenda entrevista'));
-    if (!['Acceptada', 'Rebutjada'].includes(c.estat)) out.push(b('accepta', 'Accepta', ''));
+    const tancada = Regles.ESTATS_CANDIDATURA_TANCATS.includes(c.estat);
+    if (c.estat === 'Presentada') out.push(b('proces', 'En procés'));
+    if (!tancada) out.push(b('entrevista', c.entrevista_data ? 'Canvia entrevista' : 'Agenda entrevista'));
+    if (!tancada && c.estat !== 'Finalista') out.push(b('finalista', '★ Finalista'));
+    if (!tancada) out.push(b('selecciona', 'Selecciona', ''));
     if (c.estat !== 'Rebutjada') out.push(b('rebutja', 'Rebutja', 'peligro'));
-    if (rol() === 'admin' && c.estat === 'Acceptada' && !D.taula('Practiques').some((p) => p.alumne_id === c.alumne_id && p.empresa_id === (D.perId('Ofertes', c.oferta_id) || {}).empresa_id)) {
+    if (rol() === 'admin' && c.estat === 'Seleccionat/da' && !D.taula('Practiques').some((p) => p.alumne_id === c.alumne_id && p.empresa_id === (D.perId('Ofertes', c.oferta_id) || {}).empresa_id)) {
       out.push(b('practica', 'Crea l\'acord', ''));
     }
     return `<div class="acciones-fila">${out.join('')}</div>`;
@@ -136,11 +144,11 @@ window.Vistes = window.Vistes || {};
     const c = D.perId('Candidatures', id);
     if (!c) return;
     const nom = D.nomAlumneId(c.alumne_id);
-    if (accio === 'revisio') return canvia(c, { estat: 'En revisió' }, `${nom}: en revisió`);
+    if (accio === 'proces') return canvia(c, { estat: 'En procés' }, `${nom}: en procés`);
     if (accio === 'finalista') return canvia(c, { estat: 'Finalista' }, `${nom} marcat/da com a finalista`);
-    if (accio === 'accepta') {
-      if (!confirm(`Acceptar la candidatura de ${nom}? Coordinació en crearà la pràctica.`)) return;
-      return canvia(c, { estat: 'Acceptada' }, `Candidatura de ${nom} acceptada`);
+    if (accio === 'selecciona') {
+      if (!confirm(`Seleccionar ${nom}? Coordinació en crearà l'acord.`)) return;
+      return canvia(c, { estat: 'Seleccionat/da' }, `${nom}: seleccionat/da`);
     }
     if (accio === 'entrevista') {
       return C.formulario({
@@ -198,6 +206,14 @@ window.Vistes = window.Vistes || {};
     ...(potGestionar() ? [{ clave: 'accions', titulo: 'Accions', orden: false, exportar: false, html: accions }] : []),
   ];
 
+  // L'empresa només pot editar l'oferta mentre no està validada; després només la pot tancar
+  const botoEdita = (o) => {
+    if (rol() === 'admin') return '<button type="button" class="boton secundario" id="b-edita">Edita l\'oferta</button>';
+    if (rol() !== 'empresa') return '';
+    if (Regles.ESTATS_OFERTA_EMPRESA.includes(o.estat)) return '<button type="button" class="boton secundario" id="b-edita">Edita l\'oferta</button>';
+    return o.estat === 'Publicada' ? '<button type="button" class="boton secundario" id="b-tanca">Tanca l\'oferta</button>' : '';
+  };
+
   // ---------- Fitxa d'oferta amb les seves candidatures ----------
   V.oferta = (el, id) => {
     const o = D.perId('Ofertes', id);
@@ -209,7 +225,7 @@ window.Vistes = window.Vistes || {};
       <p class="migas"><a href="#/ofertes">Ofertes</a> › ${esc(o.titol)}</p>
       <div class="cabecera-ficha">
         <div>${C.chip(o.estat)} <span class="tenue">${esc(D.nomEmpresa(o.empresa_id))} · ${esc(ciclesText(o))}</span></div>
-        <div class="acciones">${potGestionar() ? '<button type="button" class="boton" id="b-edita">Edita l\'oferta</button>' : ''}</div>
+        <div class="acciones">${rol() === 'admin' && o.estat === 'Pendent de validar' ? '<button type="button" class="boton" id="b-valida">Valida i publica</button>' : ''}${botoEdita(o)}</div>
       </div>
       <div class="rejilla-2">
         ${C.tarjeta("Detalls de l'oferta", C.ficha([
@@ -217,11 +233,27 @@ window.Vistes = window.Vistes || {};
           ['Cicles', esc(ciclesText(o))], ['Places', esc(o.places)], ['Dates', `${esc(U.fmtFecha(o.data_inici))} – ${esc(U.fmtFecha(o.data_fi))}`],
           ['Horari', esc(o.horari)], ['Presencialitat', esc(o.presencialitat)], ['Ubicació', esc(o.ubicacio)],
           ['Publicada', esc(o.data_publicacio ? U.fmtFecha(o.data_publicacio) : '')], ['Inscripció fins al', esc(o.data_limit ? U.fmtFecha(o.data_limit) : '')],
-        ]) + `<h3>Descripció</h3><p class="text-llarg">${esc(o.descripcio) || '<span class="tenue">—</span>'}</p>`)}
+        ]) + `<h3>Descripció</h3><p class="text-llarg">${esc(o.descripcio) || '<span class="tenue">—</span>'}</p>`
+          + `<h3>Requeriments</h3><p class="text-llarg">${esc(o.requeriments) || '<span class="tenue">—</span>'}</p>`)}
         ${C.tarjeta('Procés de selecció', `<ul class="embut">${Regles.ESTATS_CANDIDATURA.map((e) => `<li>${C.chip(e)}<strong>${(per[e] || []).length}</strong></li>`).join('')}</ul>`)}
       </div>
       <section class="tarjeta"><header><h2>Candidatures (${cs.length})</h2></header><div id="t-cand"></div></section>`;
-    if (potGestionar()) el.querySelector('#b-edita').onclick = () => V.formOferta(o);
+    const be = el.querySelector('#b-edita');
+    if (be) be.onclick = () => V.formOferta(o);
+    const bt = el.querySelector('#b-tanca');
+    if (bt) bt.onclick = async () => {
+      if (!confirm("Tancar l'oferta? Ja no admetrà més inscripcions.")) return;
+      try { await D.desar('Ofertes', { id: o.id, estat: 'Tancada' }); C.aviso('Oferta tancada'); App.refrescar(); } catch (err) { C.aviso(err.message, 'error'); }
+    };
+    const bv = el.querySelector('#b-valida');
+    if (bv) bv.onclick = async () => {
+      if (!confirm("Validar l'oferta? Es publicarà i s'avisarà per correu l'alumnat dels cicles marcats.")) return;
+      try {
+        await D.desar('Ofertes', { id: o.id, estat: 'Publicada' });
+        if (D.darrerAvis) mostrarAvis(); else C.aviso('Oferta validada i publicada');
+        App.refrescar();
+      } catch (err) { C.aviso(err.message, 'error'); }
+    };
     C.tabla(el.querySelector('#t-cand'), {
       id: `cand-${id}`, filas: cs, exportar: `candidatures-${o.id}`, ordenInicial: { clave: 'data', dir: -1 },
       buscar: (c) => `${D.nomAlumneId(c.alumne_id)} ${c.estat} ${c.missatge}`,
@@ -236,15 +268,15 @@ window.Vistes = window.Vistes || {};
   V.candidatures = (el) => {
     const cs = D.taula('Candidatures');
     const ofertes = D.taula('Ofertes');
-    const entrevistes = U.ordenar(cs.filter((c) => c.entrevista_data && U.diasDesdeHoy(c.entrevista_data) >= 0 && !['Rebutjada', 'Retirada'].includes(c.estat)), 'entrevista_data');
-    const acceptadesSensePractica = rol() === 'admin' ? cs.filter((c) => c.estat === 'Acceptada' && !D.taula('Practiques').some((p) => p.alumne_id === c.alumne_id && p.empresa_id === (D.perId('Ofertes', c.oferta_id) || {}).empresa_id)) : [];
+    const entrevistes = U.ordenar(cs.filter((c) => c.entrevista_data && U.diasDesdeHoy(c.entrevista_data) >= 0 && !Regles.ESTATS_CANDIDATURA_TANCATS.includes(c.estat)), 'entrevista_data');
+    const acceptadesSensePractica = rol() === 'admin' ? cs.filter((c) => c.estat === 'Seleccionat/da' && !D.taula('Practiques').some((p) => p.alumne_id === c.alumne_id && p.empresa_id === (D.perId('Ofertes', c.oferta_id) || {}).empresa_id)) : [];
     el.innerHTML = `
-      ${rol() === 'tutor_empresa' ? '<p class="intro">Estat de les candidatures a les ofertes de la teva empresa (només consulta).</p>' : rol() === 'tutor_centre' ? '<p class="intro">Estat de les candidatures del teu alumnat (només consulta).</p>' : ''}
+      ${rol() === 'tutor_centre' ? '<p class="intro">Estat de les candidatures del teu alumnat (només consulta).</p>' : ''}
       <div class="kpis">
-        ${C.kpi('Actives', actives(cs).length, 'enviades, en revisió, entrevista o finalistes')}
+        ${C.kpi('Actives', actives(cs).length, 'presentades, en procés, entrevista o finalistes')}
         ${C.kpi('Properes entrevistes', entrevistes.length, entrevistes[0] ? `la propera: ${esc(U.fmtDataHora(entrevistes[0].entrevista_data))}` : '')}
         ${C.kpi('Finalistes', cs.filter((c) => c.estat === 'Finalista').length, '')}
-        ${rol() === 'admin' ? C.kpi('Acceptades sense pràctica', acceptadesSensePractica.length, acceptadesSensePractica.length ? '<span class="alerta-text">cal crear la pràctica</span>' : 'tot al dia') : C.kpi('Acceptades', cs.filter((c) => c.estat === 'Acceptada').length, '')}
+        ${rol() === 'admin' ? C.kpi('Seleccionades sense acord', acceptadesSensePractica.length, acceptadesSensePractica.length ? '<span class="alerta-text">cal crear l\'acord</span>' : 'tot al dia') : C.kpi('Seleccionades', cs.filter((c) => c.estat === 'Seleccionat/da').length, '')}
       </div>
       <div id="t-cands"></div>`;
     C.tabla(el.querySelector('#t-cands'), {
@@ -263,7 +295,7 @@ window.Vistes = window.Vistes || {};
   // ======================= PERFIL ALUMNE =======================
 
   const targetaOferta = (o, jo) => {
-    const meva = D.taula('Candidatures').find((c) => c.oferta_id === o.id && c.alumne_id === jo.id && c.estat !== 'Retirada');
+    const meva = D.taula('Candidatures').find((c) => c.oferta_id === o.id && c.alumne_id === jo.id);
     const tancada = o.estat !== 'Publicada' || (o.data_limit && U.diasDesdeHoy(o.data_limit) < 0);
     const e = D.perId('Empreses', o.empresa_id) || {};
     return `<article class="oferta">
@@ -278,6 +310,7 @@ window.Vistes = window.Vistes || {};
         ${o.data_limit ? `<li><span>Inscripció</span>fins al ${esc(U.fmtFecha(o.data_limit))}</li>` : ''}
       </ul>
       <p class="text-llarg">${esc(o.descripcio)}</p>
+      ${o.requeriments ? `<p class="text-llarg"><strong>Requeriments:</strong> ${esc(o.requeriments)}</p>` : ''}
       ${e.web ? `<p><a href="${esc(e.web)}" target="_blank" rel="noopener">Web de l'empresa</a></p>` : ''}
       <footer>${meva ? `<a href="#/les-meves-candidatures">Veure la meva candidatura</a>`
         : tancada ? '<span class="tenue">Inscripcions tancades</span>'
@@ -328,9 +361,9 @@ window.Vistes = window.Vistes || {};
     });
   };
 
-  const PASSOS = ['Enviada', 'En revisió', 'Entrevista', 'Finalista', 'Acceptada'];
+  const PASSOS = ['Presentada', 'En procés', 'Entrevista', 'Finalista', 'Seleccionat/da'];
   const passos = (c) => {
-    if (['Rebutjada', 'Retirada'].includes(c.estat)) return '';
+    if (c.estat === 'Rebutjada') return '';
     const i = PASSOS.indexOf(c.estat);
     return `<ol class="passos" aria-label="Progrés de la candidatura">${PASSOS.map((p, j) => `<li class="${j < i ? 'fet' : j === i ? 'actual' : ''}">${esc(p)}</li>`).join('')}</ol>`;
   };
@@ -344,19 +377,18 @@ window.Vistes = window.Vistes || {};
       return `<article class="candidatura">
         <header><div><h3>${esc(o.titol || 'Oferta')}</h3><p class="tenue">${esc(D.nomEmpresa(o.empresa_id))} · inscrit/a el ${esc(U.fmtFecha(c.data))}</p></div>${C.chip(c.estat)}</header>
         ${passos(c)}
-        ${c.entrevista_data && !['Rebutjada', 'Retirada'].includes(c.estat) ? `<div class="nota nota-info"><strong>Entrevista:</strong> ${esc(U.fmtDataHora(c.entrevista_data))}${c.entrevista_lloc ? ` · ${esc(c.entrevista_lloc)}` : ''}</div>` : ''}
+        ${c.entrevista_data && c.estat !== 'Rebutjada' ? `<div class="nota nota-info"><strong>Entrevista:</strong> ${esc(U.fmtDataHora(c.entrevista_data))}${c.entrevista_lloc ? ` · ${esc(c.entrevista_lloc)}` : ''}</div>` : ''}
         ${c.estat === 'Rebutjada' && c.motiu_rebuig ? `<div class="nota nota-critic"><strong>Motiu:</strong> ${esc(c.motiu_rebuig)}</div>` : ''}
-        ${c.estat === 'Acceptada' ? '<div class="nota nota-ok">Enhorabona! Coordinació et confirmarà les dades de la pràctica.</div>' : ''}
+        ${c.estat === 'Seleccionat/da' ? '<div class="nota nota-ok">Enhorabona! Coordinació et confirmarà les dades de l\'acord.</div>' : ''}
         ${c.missatge ? `<p class="tenue"><small>El teu missatge: «${esc(c.missatge)}»</small></p>` : ''}
-        ${!Regles.ESTATS_CANDIDATURA_TANCATS.includes(c.estat) ? `<footer><button type="button" class="boton mini secundario" data-retira="${c.id}">Retira la candidatura</button></footer>` : ''}
       </article>`;
     };
     const FILTRES = [
-      ['actives', 'Actives', (c) => obertes.includes(c), 'enviades, en revisió, entrevista o finalista'],
+      ['actives', 'Actives', (c) => obertes.includes(c), 'presentades, en procés, entrevista o finalista'],
       ['entrevistes', 'Entrevistes', (c) => c.estat === 'Entrevista', 'amb entrevista agendada'],
       ['finalista', 'Finalista', (c) => c.estat === 'Finalista', ''],
-      ['acceptades', 'Acceptades', (c) => c.estat === 'Acceptada', ''],
-      ['tancades', 'Rebutjades o retirades', (c) => ['Rebutjada', 'Retirada'].includes(c.estat), ''],
+      ['seleccionades', 'Seleccionat/da', (c) => c.estat === 'Seleccionat/da', ''],
+      ['rebutjades', 'Rebutjades', (c) => c.estat === 'Rebutjada', ''],
       ['totes', 'Totes', () => true, ''],
     ];
     if (!FILTRES.some((f) => f[0] === filtreCand)) filtreCand = 'actives';
@@ -373,10 +405,5 @@ window.Vistes = window.Vistes || {};
         ? '<p class="tenue">No tens cap candidatura activa. <a href="#/ofertes-alumne">Mira les ofertes per al teu cicle</a>.</p>'
         : '<p class="tenue">No tens cap candidatura en aquest estat.</p>')}</div>`;
     el.querySelectorAll('[data-filtre]').forEach((bt) => { bt.onclick = () => { filtreCand = bt.dataset.filtre; App.refrescar(); }; });
-    el.addEventListener('click', async (ev) => {
-      const b = ev.target.closest('[data-retira]');
-      if (!b || !confirm("Segur que vols retirar aquesta candidatura? L'empresa deixarà de tenir-la en compte.")) return;
-      try { await D.desar('Candidatures', { id: b.dataset.retira, estat: 'Retirada' }); C.aviso('Candidatura retirada'); App.refrescar(); } catch (err) { C.aviso(err.message, 'error'); }
-    });
   };
 })();

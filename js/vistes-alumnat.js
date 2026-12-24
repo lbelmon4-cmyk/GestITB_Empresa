@@ -49,6 +49,7 @@ window.Vistes = window.Vistes || {};
         { clave: 'data_fi', titulo: 'Data de fi', tipo: 'date', requerido: true },
         { clave: 'modalitat', titulo: 'Estat', tipo: 'select', requerido: true, completo: true,
           opciones: [{ valor: '', texto: "— Tria l'estat —" }, ...opcionsEstat(v0.modalitat)] },
+        { clave: 'hores_totals', titulo: 'Hores totals', tipo: 'number', min: 1, ayuda: 'Per defecte 515 en Dual General i 1000 en Dual Intensiva; es pot canviar per a cada acord.' },
       ],
       alGuardar: async (v) => {
         const dades = { ...(p || {}), ...v };
@@ -56,8 +57,8 @@ window.Vistes = window.Vistes || {};
         const te = D.perId('Tutors', v.tutor_empresa_id);
         if (!te || te.empresa_id !== v.empresa_id) throw new Error("El tutor/a d'empresa ha de ser de l'empresa triada");
         delete dades.tutor_empresa_nom; delete dades.tutor_empresa_telefon; delete dades.tutor_empresa_email;
-        await D.desar('Practiques', dades);
-        C.aviso(nova ? 'Acord creat' : 'Acord desat');
+        const desada = await D.desar('Practiques', dades);
+        if (nova) V.avisNouAcord(desada || { id: `P-${v.alumne_id}` }); else C.aviso('Acord desat');
         App.refrescar();
       },
       alBorrar: nova ? null : async () => { await D.esborrar('Practiques', p.id); C.aviso("Acord eliminat (s'han buidat les columnes de l'acord a la fila)"); App.refrescar(); },
@@ -76,6 +77,16 @@ window.Vistes = window.Vistes || {};
         ? "Aquesta empresa no té tutor/a al formulari d'empreses. Afegeix-lo des de la fitxa de l'empresa."
         : "Del formulari de l'empresa (import_empresa).";
     };
+    // Hores totals per defecte segons la modalitat (si no s'han escrit a mà)
+    const selMod = document.getElementById('campo-modalitat');
+    const inHores = document.getElementById('campo-hores_totals');
+    const perDefecte = (m) => { const k = Object.keys(Regles.HORES_PER_DEFECTE).find((x) => (m || '').indexOf(x) === 0); return k ? Regles.HORES_PER_DEFECTE[k] : ''; };
+    if (selMod && inHores) {
+      let auto = !inHores.value;
+      if (auto) inHores.value = perDefecte(selMod.value);
+      inHores.addEventListener('input', () => { auto = false; });
+      selMod.addEventListener('change', () => { if (auto) inHores.value = perDefecte(selMod.value); });
+    }
     if (selEmp && selTe) { selEmp.addEventListener('change', refesTutors); if (selEmp.value && !tutorsDeLEmpresa(selEmp.value).length) refesTutors(); }
   };
 
@@ -103,19 +114,16 @@ window.Vistes = window.Vistes || {};
   };
 
   V.formSeguiment = (practica, s) => {
-    const esTutorEmpresa = rol() === 'tutor_empresa';
     C.formulario({
       titulo: `Seguiment de ${D.nomAlumneId(practica.alumne_id)}`,
-      valores: s || { data: U.iso(U.hoy()), tipus: esTutorEmpresa ? "Informe del tutor/a d'empresa" : 'Trucada', incidencia: 'No', autor_id: practica.tutor_centre_id },
+      valores: s || { data: U.iso(U.hoy()), tipus: 'Trucada', incidencia: 'No', autor_id: practica.tutor_centre_id },
       campos: [
         { clave: 'data', titulo: 'Data', tipo: 'date', requerido: true },
-        ...(esTutorEmpresa ? [] : [
-          { clave: 'tipus', titulo: 'Tipus', tipo: 'select', opciones: TIPUS_SEGUIMENT },
-          { clave: 'autor_id', titulo: 'Qui', tipo: 'select', opciones: D.taula('Tutors').filter((t) => t.tipus === 'Centre' || t.id === practica.tutor_empresa_id).map((t) => ({ valor: t.id, texto: t.nom })) },
-        ]),
+        { clave: 'tipus', titulo: 'Tipus', tipo: 'select', opciones: TIPUS_SEGUIMENT },
+        { clave: 'autor_id', titulo: 'Qui', tipo: 'select', opciones: D.taula('Tutors').filter((t) => t.tipus === 'Centre' || t.id === practica.tutor_empresa_id).map((t) => ({ valor: t.id, texto: t.nom })) },
         { clave: 'resum', titulo: 'Com va? (resum)', tipo: 'textarea', requerido: true },
         { clave: 'incidencia', titulo: 'Hi ha alguna incidència?', tipo: 'select', opciones: ['No', 'Sí'], requerido: true },
-        ...(esTutorEmpresa ? [] : [{ clave: 'incidencia_resolta', titulo: 'Incidència resolta', tipo: 'select', opciones: ['No', 'Sí'] }]),
+        { clave: 'incidencia_resolta', titulo: 'Incidència resolta', tipo: 'select', opciones: ['No', 'Sí'] },
         { clave: 'propera_accio', titulo: 'Propera acció', completo: true },
       ],
       alGuardar: async (v) => {
@@ -172,7 +180,8 @@ window.Vistes = window.Vistes || {};
       ],
     });
   };
-  // L'alumnat no es crea ni s'esborra des del portal: les files són al full de coordinació
+  // Alta d'alumnat des del portal (fila al cicle + form_alumnat); no s'esborra des del portal
+  V.alumnat.acciones = () => [{ texto: '+ Nou alumne/a', accion: () => V.formAlumne() }];
 
   // ---------- Formulari de l'alumnat (form_alumnat) ----------
   const ETIQUETES_FORM = {
@@ -183,7 +192,6 @@ window.Vistes = window.Vistes || {};
     altres_idiomes: 'Altres idiomes', desplacament: 'Desplaçament', tasques: 'Preferència de tasques', empresa_coneguda: 'Coneix alguna empresa',
     borsa_treball: 'Borsa de treball', proteccio_dades: 'Protecció de dades', guia_proteccio: 'Guia de protecció de dades',
   };
-  const urlFormulari = () => (window.CONFIG || {}).URL_FORMULARI_ALUMNAT || '';
   V.estatFormulari = (a) => (a.formulari_complet === 'Sí' ? C.chip('Formulari complet', 'ok')
     : a.form_data ? C.chip('Formulari incomplet', 'aviso') : C.chip('Sense formulari', 'critico'));
   V.fitxaFormulari = (a) => {
@@ -218,6 +226,7 @@ window.Vistes = window.Vistes || {};
       <div class="cabecera-ficha">
         <div>${C.chip(a.modalitat)} ${V.estatFormulari(a)} <span class="tenue">${esc(a.cicle)} · ${esc(a.grup)} · fila ${esc(a._fila)} de la pestanya ${esc(a._full)}</span></div>
         <div class="acciones">
+          <button type="button" class="boton secundario" id="b-form">Modifica el formulari</button>
           ${practiques.length ? '' : a.formulari_complet === 'Sí' ? '<button type="button" class="boton" id="b-practica">+ Nou acord</button>'
     : '<span class="tenue">Sense formulari complet no es pot fer cap acord</span>'}
         </div>
@@ -230,12 +239,13 @@ window.Vistes = window.Vistes || {};
       ${C.tarjeta('Pràctica', practiques.length ? practiques.map((p) => `
         <div class="bloc-practica">
           <div class="cabecera-ficha"><div><strong>${p.empresa_id ? `<a href="#/crm/empresa/${p.empresa_id}">${esc(D.nomEmpresa(p.empresa_id))}</a>` : esc(p.empresa_nom)}</strong> ${C.chip(p.modalitat)}</div>
-          <div class="acciones"><button type="button" class="boton mini secundario" data-seguiment="${p.id}">+ Seguiment</button><button type="button" class="boton mini" data-practica="${p.id}">Edita</button></div></div>
+          <div class="acciones"><a class="boton mini secundario" href="#/calendari/${p.id}">Calendari</a><button type="button" class="boton mini secundario" data-seguiment="${p.id}">+ Seguiment</button><button type="button" class="boton mini" data-practica="${p.id}">Edita</button></div></div>
           ${C.ficha([['Dates', `${esc(U.fmtFecha(p.data_inici))} – ${esc(U.fmtFecha(p.data_fi))}`], ['NIF', esc(p.nif)],
             ['Hores', p.hores_totals ? C.progreso(U.num(p.hores_fetes), U.num(p.hores_totals), p.estat === 'En curs' ? D.horesPrevistes(p) : undefined) : '<span class="tenue">—</span>'],
             ['Tutor/a empresa', esc([p.tutor_empresa_nom, p.tutor_empresa_telefon, p.tutor_empresa_email].filter(Boolean).join(' · '))], ['Tutor/a', esc(D.nomTutor(p.tutor_centre_id))],
-            ['Presencialitat', esc(p.presencialitat)], ['Horari', esc(p.horari)], ['Supera fi', esc(p.supera_fi)],
+            ['Supera fi', esc(p.supera_fi)],
             p.nota_final ? ['Nota', esc(`${p.nota_empresa} · ${p.nota_final}`)] : null])}
+          <h3>Seguiment de l'acord</h3>${V.seguimentAcord(p, true)}
         </div>`).join('') : '<p class="tenue">Encara no té empresa assignada.</p>')}
       <div class="rejilla-2">
         ${C.tarjeta(`Candidatures (${cands.length})`, cands.length ? `<ul class="lista">${cands.map((c) => { const o = D.perId('Ofertes', c.oferta_id) || {}; return `<li>${C.chip(c.estat)} <a href="#/oferta/${c.oferta_id}">${esc(o.titol || '')}</a> <small class="tenue">${esc(D.nomEmpresa(o.empresa_id))} · ${esc(U.fmtFecha(c.data))}</small></li>`; }).join('')}</ul>` : '<p class="tenue">No s\'ha inscrit a cap oferta.</p>')}
@@ -243,6 +253,8 @@ window.Vistes = window.Vistes || {};
           <li><div class="punto"></div><div><strong>${esc(U.fmtFecha(s.data))}</strong> · ${esc(s.tipus)} · ${esc(D.nomTutor(s.autor_id))} ${s.incidencia === 'Sí' ? C.chip(s.incidencia_resolta === 'Sí' ? 'Incidència resolta' : 'Incidència', s.incidencia_resolta === 'Sí' ? 'ok' : 'critico') : ''}
           <p>${esc(s.resum)}</p>${s.propera_accio ? `<small class="tenue">Propera acció: ${esc(s.propera_accio)}</small>` : ''}</div></li>`).join('')}</ol>` : '<p class="tenue">Sense notes.</p>')}
       </div>`;
+    el.querySelector('#b-form').onclick = () => V.formAlumne(a);
+    V.activarSeguimentAcord(el);
     const bp = el.querySelector('#b-practica');
     if (bp) bp.onclick = () => V.formPractica(null, { alumne_id: a.id, tutor_centre_id: a.tutor_centre_id, modalitat: a.modalitat });
     el.querySelectorAll('[data-practica]').forEach((b) => { b.onclick = () => V.formPractica(D.perId('Practiques', b.dataset.practica)); });
@@ -271,6 +283,8 @@ window.Vistes = window.Vistes || {};
         { clave: 'data_fi', titulo: 'Fi', html: (p) => esc(U.fmtFecha(p.data_fi)), texto: (p) => p.data_fi },
         { clave: 'tutor_centre_id', titulo: "Tutor/a de l'institut", texto: (p) => D.nomTutor(p.tutor_centre_id) },
         { clave: 'tutor_empresa_nom', titulo: "Tutor/a d'empresa", texto: (p) => (D.perId('Tutors', p.tutor_empresa_id) ? D.nomTutor(p.tutor_empresa_id) : p.tutor_empresa_nom) },
+        { clave: 'calendari', titulo: 'Calendari', orden: false, html: (p) => `<a href="#/calendari/${p.id}">${V.chipCalendari(p.id)}</a>`, texto: (p) => (V.calendariDe(p.id) || {}).estat || '' },
+        { clave: 'docs', titulo: 'sBID i REF', orden: false, html: (p) => V.resumDocumentacio(p), exportar: false },
         { clave: 'seg', titulo: 'Darrer seguiment', html: (p) => { const s = D.darrerSeguiment(p.id); return s ? esc(U.relativo(s.data)) : '<span class="tenue">cap</span>'; }, texto: (p) => (D.darrerSeguiment(p.id) || {}).data || '' },
       ],
     });
@@ -331,11 +345,14 @@ window.Vistes = window.Vistes || {};
           </ul>${p.hores_totals ? C.progreso(U.num(p.hores_fetes), U.num(p.hores_totals), p.estat === 'En curs' ? D.horesPrevistes(p) : undefined) : ''}` : ''}
           ${a.seg_set_a !== undefined ? `<h4>Seguiment mensual</h4>${V.graellaSeguiment(a, a.tutor_centre_id === tutorId)}` : ''}
           ${p ? `<details><summary>Notes de seguiment (${D.taula('Seguiments').filter((s) => s.practica_id === p.id).length})</summary><ol class="linea-tiempo">${U.ordenar(D.taula('Seguiments').filter((s) => s.practica_id === p.id), 'data', -1).map((s) => `<li><div class="punto"></div><div><strong>${esc(U.fmtFecha(s.data))}</strong> · ${esc(s.tipus)}<p>${esc(s.resum)}</p></div></li>`).join('') || '<li class="tenue">Encara no hi ha notes.</li>'}</ol></details>
+          <h4>Seguiment de l'acord</h4>${V.seguimentAcord(p, true)}
           <footer class="acciones">
+            <a class="boton mini secundario" href="#/calendari/${p.id}">Calendari</a>
             <button type="button" class="boton mini secundario" data-hores="${p.id}">Actualitza hores</button>
             <button type="button" class="boton mini" data-seguiment="${p.id}">+ Nota de seguiment</button></footer>` : ''}
         </article>`).join('') || '<p class="tenue">Ara mateix no tens alumnat assignat.</p>'}</div>`;
     V.activarGraellaSeguiment(el);
+    V.activarSeguimentAcord(el);
     el.querySelectorAll('[data-seguiment]').forEach((b) => { b.onclick = () => V.formSeguiment(D.perId('Practiques', b.dataset.seguiment)); });
     el.querySelectorAll('[data-hores]').forEach((b) => {
       b.onclick = () => {
@@ -354,19 +371,19 @@ window.Vistes = window.Vistes || {};
   V.perfil = (el) => {
     const jo = D.taula('Alumnes')[0];
     if (!jo) { el.innerHTML = '<p>No s\'han trobat les teves dades.</p>'; return; }
-    const url = urlFormulari();
     el.innerHTML = `
+      ${D.usuari.pendent ? '<div class="nota nota-aviso"><strong>Alta pendent de validació.</strong> Coordinació revisarà les teves dades i, quan les validi, podràs veure les ofertes del teu cicle.</div>' : ''}
       ${jo.formulari_complet !== 'Sí' ? `<div class="nota nota-critic"><strong>Has d'omplir el formulari de pràctiques de l'alumnat.</strong> És obligatori i, fins que no estigui complet, no et podràs apuntar a cap oferta.
-        ${url ? `<a class="boton mini" href="${esc(url)}" target="_blank" rel="noopener">Omple el formulari</a>` : 'Demana l\'enllaç a coordinació.'}
-        <br><small>Fes servir el correu <strong>${esc(jo.email)}</strong>. Quan l'enviïs, apareixerà aquí.</small></div>` : ''}
+        <button type="button" class="boton mini" id="b-form2">Omple el formulari</button></div>` : ''}
       <div class="rejilla-2">
         ${C.tarjeta('Les meves dades', C.ficha([
           ['Nom', esc(D.nomAlumne(jo))], ['Correu', esc(jo.email)], ['Cicle', esc(`${jo.cicle} · ${jo.grup}`)], ['Tutor/a', esc(D.nomTutor(jo.tutor_centre_id))],
           ['CV', jo.cv_url ? `<a href="${esc(jo.cv_url)}" target="_blank" rel="noopener">${esc(jo.cv_url)}</a>` : '<span class="alerta-text">Afegeix l\'enllaç al teu CV perquè les empreses el puguin veure</span>'],
         ]), '<button type="button" class="boton mini" id="b-edita">Afegeix o canvia el CV</button>')}
-        ${C.tarjeta('Formulari de pràctiques', V.fitxaFormulari(jo))}
+        ${C.tarjeta('Formulari de pràctiques', V.fitxaFormulari(jo), D.usuari.pendent ? '' : '<button type="button" class="boton mini" id="b-form">Modifica el formulari</button>')}
       </div>
-      <p class="tenue">Si alguna dada no és correcta, torna a enviar el formulari o avisa coordinació.</p>`;
+      <p class="tenue">El nom, el correu i el grup només els pot canviar coordinació.</p>`;
+    ['#b-form', '#b-form2'].forEach((s) => { const b = el.querySelector(s); if (b) b.onclick = () => V.formAlumne(jo); });
     el.querySelector('#b-edita').onclick = () => C.formulario({
       titulo: 'El meu CV',
       valores: jo,

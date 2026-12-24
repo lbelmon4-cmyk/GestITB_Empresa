@@ -44,7 +44,8 @@ var Llibre = (function () {
   var F_FORM = 'form_alumnat';
   var F_TUTORS = 'Tutors';
   var ID_PORTAL = 'ID portal';
-  var NATIVES = ['Interaccions', 'Seguiments', 'Documents', 'Ofertes', 'Candidatures', 'Usuaris'];
+  var ESTATS_CANDIDATURA_ANTICS = { 'Enviada': 'Presentada', 'En revisió': 'En procés', 'Acceptada': 'Seleccionat/da', 'Retirada': 'Rebutjada' };
+  var NATIVES = ['Interaccions', 'Seguiments', 'Documents', 'Ofertes', 'Candidatures', 'Usuaris', 'Festius', 'Calendaris'];
   var EXTRES = { Empreses: 'Portal_Empreses', Alumnes: 'Portal_Alumnes', Practiques: 'Portal_Practiques', Tutors: 'Portal_Tutors' };
 
   // ---- Correspondència camp del portal -> capçalera de l'institut
@@ -59,6 +60,11 @@ var Llibre = (function () {
     tutor_nom: 'Nom i cognoms #3', tutor_carrec: 'Càrrec #2', tutor_dni: 'DNI #2', tutor_email: 'Correu electrònic #3',
     tutor_telefon: 'Telèfon #4', tutor_extensio: 'Extensió telefònica #2',
   };
+  // Camps d'import_empresa: els de l'empresa (iguals a totes les seves files) i els del tutor/a (un per fila)
+  var CAMPS_TUTOR_IMPORT = ['tutor_nom', 'tutor_carrec', 'tutor_dni', 'tutor_email', 'tutor_telefon', 'tutor_extensio'];
+  var CAMPS_EMPRESA_IMPORT = Object.keys(MAPA_EMPRESA).filter(function (k) {
+    return k !== 'id' && k !== 'data_alta' && CAMPS_TUTOR_IMPORT.indexOf(k) === -1;
+  });
   var CAMPS_EXTRA_EMPRESA = ['sector', 'places', 'conveni_estat', 'conveni_num', 'conveni_vigencia', 'valoracio', 'web', 'descripcio',
     'etapa_crm', 'origen', 'responsable_id', 'proper_contacte'];
 
@@ -96,7 +102,10 @@ var Llibre = (function () {
   MESOS.forEach(function (m) { MAPA_ALUMNE_CICLE['seg_' + m[0] + '_a'] = m[1] + ' A'; MAPA_ALUMNE_CICLE['seg_' + m[0] + '_t'] = m[1] + ' T'; });
   var CAMPS_EXTRA_ALUMNE = ['cv_url', 'observacions', 'curs'];
   var CAMPS_PRACTICA_CICLE = ['Empresa', 'NIF', 'Tutor empresa', 'Tlf. Tutor', 'Correu Tutor', 'Data inici', 'Data fi', 'Supera fi'];
-  var CAMPS_EXTRA_PRACTICA = ['hores_totals', 'hores_fetes', 'horari', 'presencialitat', 'nota_empresa', 'nota_final', 'estat_manual'];
+  // Seguiment de l'acord: REF 05 i REF 06 signats per les 3 parts (data de la signatura)
+  var CAMPS_SIGNATURES = ['ref05_alumne', 'ref05_empresa', 'ref05_institut', 'ref06_alumne', 'ref06_empresa', 'ref06_institut'];
+  var CAMPS_EXTRA_PRACTICA = ['hores_totals', 'hores_fetes', 'horari', 'presencialitat', 'nota_empresa', 'nota_final', 'estat_manual']
+    .concat(CAMPS_SIGNATURES);
   var CAMPS_TUTOR = ['id', 'nom', 'tipus', 'departament', 'empresa_id', 'email', 'telefon', 'carrec', 'cicles', 'hores_total', 'hores_reunio'];
 
   // ---------------------------------------------------------------- utilitats
@@ -212,6 +221,8 @@ var Llibre = (function () {
   function llegir(llibre) {
     var tot = { Cicles: CICLES.map(function (c) { return { codi: c.codi, nom: c.nom, full: FULLS_CICLE[c.codi] }; }) };
     NATIVES.forEach(function (t) { tot[t] = taulaNativa(llibre, t); });
+    // Estats de candidatura antics -> estats actuals
+    tot.Candidatures.forEach(function (c) { if (ESTATS_CANDIDATURA_ANTICS[c.estat]) c.estat = ESTATS_CANDIDATURA_ANTICS[c.estat]; });
     var extres = {};
     Object.keys(EXTRES).forEach(function (t) { extres[t] = perId(taulaNativa(llibre, EXTRES[t])); });
 
@@ -448,13 +459,41 @@ var Llibre = (function () {
   function operacionsDesar(llibre, tot, taula, fila) {
     var ops = [];
     var w = Escriptor(llibre, ops);
-    if (NATIVES.indexOf(taula) !== -1) { desarSimple(llibre, w, taula, fila); return ops; }
+    if (NATIVES.indexOf(taula) !== -1) {
+      desarSimple(llibre, w, taula, fila);
+      // Calendari acceptat: les seves dates passen a ser les de l'acord (Data inici i Data fi de la fila de l'alumne/a)
+      if (taula === 'Calendaris' && fila.estat === 'Acceptat') {
+        var pc = (tot.Practiques || []).filter(function (x) { return x.id === fila.practica_id; })[0];
+        var alc = pc && (tot.Alumnes || []).filter(function (x) { return x.id === pc.alumne_id; })[0];
+        if (alc) w.escriu(alc._full, alc._fila, { 'Data inici': valorData(fila.data_inici), 'Data fi': valorData(fila.data_fi) }, false);
+        // i les hores totals del calendari passen a ser les de l'acord
+        if (pc && text(fila.hores_totals)) desarSimple(llibre, w, EXTRES.Practiques, { id: pc.id, hores_totals: fila.hores_totals }, ['id', 'hores_totals']);
+      }
+      return ops;
+    }
 
     if (taula === 'Empreses') {
-      // Les dades de l'empresa (import_empresa) només es llegeixen: el portal només desa els camps del CRM
-      var x = { id: fila.id };
-      CAMPS_EXTRA_EMPRESA.forEach(function (k) { if (fila[k] !== undefined) x[k] = fila[k]; });
-      desarSimple(llibre, w, EXTRES.Empreses, x, ['id'].concat(CAMPS_EXTRA_EMPRESA));
+      var e = fila;
+      // Dades de l'empresa: a import_empresa, a totes les files de l'empresa (una per tutor/a)
+      var grup = grupsEmpreses(llibre).grups.filter(function (g) { return g.id === e.id; })[0];
+      var dadesE = {};
+      if (e._dadesEmpresa) CAMPS_EMPRESA_IMPORT.forEach(function (k) { if (e[k] !== undefined) dadesE[MAPA_EMPRESA[k]] = text(e[k]); });
+      if (grup) {
+        if (Object.keys(dadesE).length) grup.files.forEach(function (o) { w.escriu(F_EMPRESES, o.__fila, dadesE, false); });
+      } else if (Object.keys(dadesE).length) {
+        // Empresa nova: una fila a import_empresa (amb el primer tutor/a, si n'hi ha)
+        if (!llibre[F_EMPRESES]) throw new Error('No hi ha la pestanya import_empresa al full de càlcul');
+        CAMPS_TUTOR_IMPORT.forEach(function (k) { if (e[k] !== undefined) dadesE[MAPA_EMPRESA[k]] = text(e[k]); });
+        dadesE[MAPA_EMPRESA.data_alta] = ara();
+        dadesE[ID_PORTAL] = e.id;
+        w.escriu(F_EMPRESES, w.novaFila(F_EMPRESES), dadesE, false);
+      }
+      // Seguiment del CRM: a la pestanya del portal
+      if (CAMPS_EXTRA_EMPRESA.some(function (k) { return e[k] !== undefined; })) {
+        var x = { id: e.id };
+        CAMPS_EXTRA_EMPRESA.forEach(function (k) { if (e[k] !== undefined) x[k] = e[k]; });
+        desarSimple(llibre, w, EXTRES.Empreses, x, ['id'].concat(CAMPS_EXTRA_EMPRESA));
+      }
       return ops;
     }
 
@@ -474,7 +513,20 @@ var Llibre = (function () {
       if (a.tutor_centre_id !== undefined) va.Tutors = tc ? tc.nom : '';
       va[ID_PORTAL] = a.id;
       w.escriu(full, numA, va, false);
-      // form_alumnat no s'escriu mai: l'omple l'alumnat amb el formulari de Google
+      // Formulari de l'alumnat (form_alumnat): s'actualitza la resposta més recent o se n'afegeix una
+      if (a._formulari) {
+        var email = norm(a.email || (existentA && existentA.email));
+        if (!email) throw new Error("L'alumne/a necessita un correu per desar el formulari");
+        var respostes = files(llibre, F_FORM).filter(function (o) { return norm(o[MAPA_FORM.form_email]) === email; });
+        var vf = {};
+        FORM_CAMPS.forEach(function (k) { if (a[k] !== undefined) vf[MAPA_FORM[k]] = k === 'data_naixement' ? valorData(a[k]) : text(a[k]); });
+        if (respostes.length) w.escriu(F_FORM, respostes[respostes.length - 1].__fila, vf, false);
+        else {
+          if (!llibre[F_FORM]) throw new Error('No hi ha la pestanya form_alumnat al full de càlcul');
+          vf[MAPA_FORM.form_data] = ara(); vf[MAPA_FORM.form_email] = email;
+          w.escriu(F_FORM, w.novaFila(F_FORM), vf, false);
+        }
+      }
       var xa = { id: a.id };
       CAMPS_EXTRA_ALUMNE.forEach(function (k) { if (a[k] !== undefined) xa[k] = a[k]; });
       var teExtres = files(llibre, EXTRES.Alumnes).some(function (o) { return text(o.id) === a.id; });
@@ -550,6 +602,26 @@ var Llibre = (function () {
           });
         });
       }
+      // Tutor/a nou d'una empresa d'import_empresa: s'omple la fila sense tutor/a o es duplica una fila de l'empresa
+      var grupT = !existentT && grupsEmpreses(llibre).grups.filter(function (g) { return g.id === t.empresa_id; })[0];
+      if (grupT) {
+        var vte = {};
+        vte[MAPA_EMPRESA.tutor_nom] = text(t.nom); vte[MAPA_EMPRESA.tutor_carrec] = text(t.carrec);
+        vte[MAPA_EMPRESA.tutor_email] = text(t.email); vte[MAPA_EMPRESA.tutor_telefon] = text(t.telefon);
+        var lliure = grupT.files.filter(function (o) { return !text(o[MAPA_EMPRESA.tutor_nom]) && !text(o[MAPA_EMPRESA.tutor_email]); })[0];
+        if (lliure) { w.escriu(F_EMPRESES, lliure.__fila, vte, false); return ops; }
+        var model = grupT.files[0];
+        var copiaE = {};
+        var capE = capcalera(llibre, F_EMPRESES);
+        Object.keys(capE.cols).forEach(function (k) {
+          if (CAMPS_TUTOR_IMPORT.some(function (c) { return MAPA_EMPRESA[c] === k; })) return;
+          copiaE[k] = model[k];
+        });
+        copiaE[MAPA_EMPRESA.data_alta] = ara();
+        Object.keys(vte).forEach(function (k) { copiaE[k] = vte[k]; });
+        w.escriu(F_EMPRESES, w.novaFila(F_EMPRESES), copiaE, false);
+        return ops;
+      }
       var xt = {};
       CAMPS_TUTOR.forEach(function (k) { if (t[k] !== undefined) xt[k] = t[k]; });
       if (!escrit || (existentT && existentT._origen === 'portal')) desarSimple(llibre, w, EXTRES.Tutors, xt, CAMPS_TUTOR);
@@ -588,8 +660,22 @@ var Llibre = (function () {
       if (t && t.tipus === 'Centre' && t._origen === 'institut') {
         var ot = files(llibre, F_TUTORS, 'Tutor@s').filter(function (x) { return 'TC-' + slug(x['Tutor@s']) === id; })[0];
         if (ot) ops.push({ full: F_TUTORS, esborraFila: ot.__fila, cel: [] });
+      } else if (t && t._origen === 'import_empresa') {
+        // Es treu la seva fila d'import_empresa (si l'empresa en té més) o es buida la secció del tutor/a
+        var grupE = grupsEmpreses(llibre).grups.filter(function (g) { return g.id === t.empresa_id; })[0];
+        var delTutor = (grupE ? grupE.files : []).filter(function (o) {
+          return 'TE-' + (slug(o[MAPA_EMPRESA.tutor_email]) || slug(text(o[MAPA_EMPRESA.tutor_nom]) + '-' + grupE.id)) === id;
+        });
+        delTutor.forEach(function (o, i) {
+          if (grupE.files.length - i > 1) ops.push({ full: F_EMPRESES, esborraFila: o.__fila, cel: [] });
+          else {
+            var buitT = {};
+            CAMPS_TUTOR_IMPORT.forEach(function (c) { buitT[MAPA_EMPRESA[c]] = ''; });
+            w.escriu(F_EMPRESES, o.__fila, buitT, false);
+          }
+        });
       } else if (t && t._origen !== 'portal') {
-        throw new Error("Aquest tutor surt a les pestanyes de l'Excel: canvia'l a la pràctica o a la fitxa de l'empresa");
+        throw new Error("Aquest tutor surt a les pestanyes dels cicles: canvia'l a l'acord");
       }
       esborraFilaSimple(EXTRES.Tutors);
       return ops;
@@ -621,7 +707,8 @@ var Llibre = (function () {
   return {
     llegir: llegir, operacionsDesar: operacionsDesar, operacionsEsborrar: operacionsEsborrar, aplicar: aplicar,
     capcalera: capcalera, CICLES: CICLES, FULLS_CICLE: FULLS_CICLE, MESOS: MESOS, MAPA_FORM: MAPA_FORM,
-    FORM_CAMPS: FORM_CAMPS, FORM_OBLIGATORIS: FORM_OBLIGATORIS, BOOLEANS_CICLE: BOOLEANS_CICLE, NATIVES: NATIVES, EXTRES: EXTRES,
+    FORM_CAMPS: FORM_CAMPS, FORM_OBLIGATORIS: FORM_OBLIGATORIS, CAMPS_EMPRESA_IMPORT: CAMPS_EMPRESA_IMPORT,
+    CAMPS_TUTOR_IMPORT: CAMPS_TUTOR_IMPORT, CAMPS_SIGNATURES: CAMPS_SIGNATURES, MAPA_EMPRESA: MAPA_EMPRESA, BOOLEANS_CICLE: BOOLEANS_CICLE, NATIVES: NATIVES, EXTRES: EXTRES,
     estatPractica: estatPractica,
   };
 })();

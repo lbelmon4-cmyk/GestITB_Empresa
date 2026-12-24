@@ -11,10 +11,13 @@ const App = (() => {
       { grup: "CRM d'empreses", items: [['crm/prospeccio', 'Prospecció'], ['crm/empreses', 'Empreses']] },
       { grup: 'Ofertes', items: [['ofertes', 'Ofertes']] },
       { grup: 'Alumnat', items: [['alumnat', 'Alumnat per cicle'], ['practiques', 'Acords'], ['seguiment', 'Seguiment']] },
-      { grup: 'Sistema', items: [['usuaris', 'Usuaris'], ['dades', 'Origen de dades']] },
+      { grup: 'Sistema', items: [['festius', 'Calendari escolar'], ['usuaris', 'Usuaris'], ['dades', 'Origen de dades']] },
     ],
     alumne: [
-      { items: [['les-meves-candidatures', 'Les meves candidatures'], ['ofertes-alumne', 'Ofertes per a mi'], ['perfil', 'El meu perfil']] },
+      { items: [['les-meves-candidatures', 'Les meves candidatures'], ['ofertes-alumne', 'Ofertes per a mi'], ['el-meu-acord', 'El meu acord'], ['perfil', 'El meu perfil']] },
+    ],
+    alumne_pendent: [
+      { items: [['perfil', 'El meu perfil']] },
     ],
     empresa: [
       { items: [['inici', 'Inici'], ['ofertes', 'Les nostres ofertes'], ['candidatures', 'Candidats'], ['alumnat-empresa', 'Alumnat en pràctiques'], ['dades-empresa', "Dades de l'empresa"]] },
@@ -23,9 +26,6 @@ const App = (() => {
       { items: [['dades-empresa', "Dades de l'empresa"]] },
     ],
     tutor_centre: [
-      { items: [['el-meu-alumnat', 'El meu alumnat'], ['candidatures', 'Candidatures'], ['ofertes', 'Ofertes']] },
-    ],
-    tutor_empresa: [
       { items: [['el-meu-alumnat', 'El meu alumnat'], ['candidatures', 'Candidatures'], ['ofertes', 'Ofertes']] },
     ],
   };
@@ -52,17 +52,21 @@ const App = (() => {
     'alumnat-empresa': ['Alumnat en pràctiques', V.empresaAlumnat],
     'dades-empresa': ["Dades de l'empresa", V.empresaDades],
     'el-meu-alumnat': ['El meu alumnat', V.elMeuAlumnat],
+    'el-meu-acord': ['El meu acord', V.elMeuAcord],
+    calendari: ["Calendari de l'acord", V.calendari],
+    festius: ['Calendari escolar', V.festius],
   };
 
   const menuActual = () => {
     const u = D.usuari;
     if (!u) return [];
     if (u.rol === 'empresa' && u.pendent) return MENUS.empresa_pendent;
+    if (u.rol === 'alumne' && u.pendent) return MENUS.alumne_pendent;
     return MENUS[u.rol] || [];
   };
   const rutesPermeses = () => {
     const base = menuActual().flatMap((g) => g.items.map(([r]) => r));
-    const fitxes = { admin: ['crm/empresa', 'oferta', 'alumne'], empresa: ['oferta'], tutor_centre: ['oferta'], tutor_empresa: ['oferta'] };
+    const fitxes = { admin: ['crm/empresa', 'oferta', 'alumne', 'calendari'], empresa: ['oferta', 'calendari'], tutor_centre: ['oferta', 'calendari'], alumne: ['calendari'] };
     return [...base, ...((D.usuari && !D.usuari.pendent && fitxes[D.usuari.rol]) || [])];
   };
 
@@ -154,7 +158,6 @@ const App = (() => {
       alumne: "Veu les ofertes del seu cicle, s'hi apunta i segueix l'estat de les candidatures.",
       empresa: 'Gestiona les seves ofertes i candidats: finalistes, entrevistes i rebuigs.',
       tutor_centre: "Tutor/a de l'institut: segueix el seu alumnat (seguiment mensual, hores, candidatures).",
-      tutor_empresa: "Tutor/a de l'empresa: consulta l'alumnat que té en pràctiques i en fa el seguiment.",
     };
     const ambGoogle = !demo && (window.CONFIG || {}).GOOGLE_CLIENT_ID;
     el.innerHTML = `
@@ -183,7 +186,8 @@ const App = (() => {
                 <small class="tenue">${esc(u.email)}</small>
               </button>`).join('')}</div>
           </details>` : ''}
-        <p class="alta-empresa">Sou una empresa col·laboradora? <button type="button" class="enlace-boton" id="b-alta">Demaneu accés al portal</button></p>
+        <p class="alta-empresa">Sou una empresa? <button type="button" class="enlace-boton" id="b-alta">Doneu-vos d'alta</button>
+          · Ets alumne/a? <button type="button" class="enlace-boton" id="b-alta-alumne">Dona't d'alta</button></p>
       </div>`;
     const form = $('form-entrada');
     const pass = $('entrada-contrasenya');
@@ -211,22 +215,25 @@ const App = (() => {
       b.onclick = () => { form.usuari.value = b.dataset.email; pass.value = 'demo1234'; $('error-entrada').innerHTML = ''; $('b-entra').focus(); };
     });
     $('b-alta').onclick = () => formAltaEmpresa();
+    $('b-alta-alumne').onclick = () => formAltaAlumne();
     if (ambGoogle) botoGoogle();
   }
 
   function formAltaEmpresa(email) {
     const demo = D.mode === 'demo';
     C.formulario({
-      titulo: "Accés per a empreses",
-      intro: `Per demanar accés, l'empresa ha d'haver omplert abans el <strong>formulari d'empreses</strong> de l'institut.${(window.CONFIG || {}).URL_FORMULARI_EMPRESES ? ` <a href="${esc(window.CONFIG.URL_FORMULARI_EMPRESES)}" target="_blank" rel="noopener">Obre el formulari</a>.` : ''}
-        La buscarem pel CIF/NIF. Coordinació validarà l'accés i, a partir d'aleshores, podreu publicar ofertes i gestionar candidatures.${email ? ` Entrareu amb el compte <strong>${esc(email)}</strong>.` : ''}${demo ? ' (Mode demostració: prova amb el CIF d\'una empresa de la llista que encara no tingui compte, i un correu inventat.)' : ''}`,
+      titulo: "Alta d'empresa",
+      intro: `Ompliu les dades de l'empresa i del tutor/a. Si l'empresa ja ens va enviar el formulari, n'hi ha prou amb el CIF/NIF, el vostre nom i l'accés.
+        Coordinació validarà l'alta i, a partir d'aleshores, podreu publicar ofertes i gestionar candidatures.${email ? ` Entrareu amb el compte <strong>${esc(email)}</strong>.` : ''}${demo ? ' (Mode demostració: les dades són inventades.)' : ''}`,
       campos: [
+        { tipo: 'seccio', titulo: 'Accés al portal' },
         { clave: 'cif', titulo: "CIF/NIF de l'empresa", requerido: true },
-        { clave: 'contacte', titulo: 'Nom de qui demana l\'accés', requerido: true },
+        { clave: 'contacte', titulo: "Nom de qui fa l'alta", requerido: true },
         ...(email ? [] : [
           { clave: '_email', titulo: 'Correu (serà el vostre usuari)', tipo: 'email', requerido: true },
           { clave: '_contrasenya', titulo: `Contrasenya (mínim ${Regles.LONGITUD_MIN_CONTRASENYA} caràcters)`, tipo: 'password', requerido: true },
         ]),
+        ...V.campsAltaEmpresa().filter((c) => c.clave !== 'contacte').map((c) => ({ ...c, requerido: false })),
       ],
       textoGuardar: "Sol·licita l'alta",
       alGuardar: async (v) => {
@@ -234,6 +241,28 @@ const App = (() => {
         if (email) await D.registrarEmpresa(dades, email);
         else await D.registrarEmpresa(dades, _email, _contrasenya);
         C.aviso("Accés sol·licitat. Coordinació el revisarà aviat.");
+        location.hash = '';
+        muntarApp();
+      },
+    });
+  }
+
+  function formAltaAlumne() {
+    const demo = D.mode === 'demo';
+    C.formulario({
+      titulo: "Alta d'alumne/a",
+      intro: `Omple el formulari de pràctiques de l'alumnat. Coordinació validarà l'alta i, a partir d'aleshores, podràs veure les ofertes del teu cicle i apuntar-t'hi.${demo ? ' (Mode demostració: fes servir dades inventades.)' : ''}`,
+      campos: [
+        { tipo: 'seccio', titulo: 'Accés al portal' },
+        { clave: '_email', titulo: "Correu de l'ITB (serà el teu usuari)", tipo: 'email', requerido: true },
+        { clave: '_contrasenya', titulo: `Contrasenya (mínim ${Regles.LONGITUD_MIN_CONTRASENYA} caràcters)`, tipo: 'password', requerido: true },
+        ...V.campsAltaAlumne(),
+      ],
+      textoGuardar: "Envia l'alta",
+      alGuardar: async (v) => {
+        const { _email, _contrasenya, ...dades } = v;
+        await D.registrarAlumne(dades, _email, _contrasenya);
+        C.aviso("Alta enviada. Coordinació la revisarà aviat.");
         location.hash = '';
         muntarApp();
       },

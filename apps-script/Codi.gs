@@ -38,6 +38,21 @@ function doPost(e) {
         var r = Regles.registrarEmpresa(tot, nouEmail, cos.dades || {});
         var sal = Utilities.getUuid().replace(/-/g, '').slice(0, 16);
         r.usuari.contrasenya = Regles.formatContrasenya(sal, sha256Hex_(Regles.textHash(sal, cos.contrasenya)));
+        if (r.empresa) tot = desarTaula_(tot, 'Empreses', r.empresa);
+        desarTaula_(tot, 'Usuaris', r.usuari);
+        return { ok: true };
+      });
+    }
+    if (accio === 'registrarAlumne' && !cos.token) { // alta d'alumne/a amb usuari i contrasenya
+      return ambBloqueig_(function () {
+        var nouEmail = String(cos.email || '').trim().toLowerCase();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(nouEmail)) throw new Error('Escriu un correu electrònic vàlid');
+        if (String(cos.contrasenya || '').length < Regles.LONGITUD_MIN_CONTRASENYA) throw new Error('La contrasenya ha de tenir com a mínim ' + Regles.LONGITUD_MIN_CONTRASENYA + ' caràcters');
+        var tot = llegirTot_();
+        var r = Regles.registrarAlumne(tot, nouEmail, cos.dades || {});
+        var sal = Utilities.getUuid().replace(/-/g, '').slice(0, 16);
+        r.usuari.contrasenya = Regles.formatContrasenya(sal, sha256Hex_(Regles.textHash(sal, cos.contrasenya)));
+        tot = desarTaula_(tot, 'Alumnes', r.alumne);
         desarTaula_(tot, 'Usuaris', r.usuari);
         return { ok: true };
       });
@@ -60,6 +75,7 @@ function doPost(e) {
       return ambBloqueig_(function () {
         var tot = llegirTot_();
         var r = Regles.registrarEmpresa(tot, email, cos.dades || {});
+        if (r.empresa) tot = desarTaula_(tot, 'Empreses', r.empresa);
         desarTaula_(tot, 'Usuaris', r.usuari);
         return { ok: true };
       });
@@ -76,6 +92,8 @@ function doPost(e) {
       return ambBloqueig_(function () {
         var tot = llegirTot_();
         var usuari = Regles.resoldreUsuari(tot, email);
+        var f0 = cos.fila || {};
+        var acordNou = cos.taula === 'Practiques' && !tot.Practiques.some(function (p) { return (f0.id && p.id === f0.id) || p.alumne_id === f0.alumne_id; });
         var fila = Regles.autoritzarDesar(tot, usuari, cos.taula, cos.fila || {});
         if (!fila.id) fila.id = Regles.nouId(tot, cos.taula);
         var avisats = 0;
@@ -84,8 +102,12 @@ function doPost(e) {
           fila.notificada = Regles.avuiIso();
         }
         desarTaula_(tot, cos.taula, fila);
+        // Acord nou: correu a l'alumne/a i a l'empresa
+        // (connexió amb Drive pendent: aquí es crearà la carpeta de l'acord quan es connecti)
+        var resposta = { fila: { id: fila.id }, avisats: avisats };
+        if (acordNou) resposta.acordAvisats = avisarNouAcord_(tot, fila);
         // Només es retorna l'id: el portal torna a demanar les dades filtrades pel seu perfil
-        return { fila: { id: fila.id }, avisats: avisats };
+        return resposta;
       });
     }
 
@@ -205,8 +227,22 @@ function llegirTot_() {
   return Llibre.llegir(LLIBRE_);
 }
 
+/** Desa una fila i retorna les taules tornades a llegir (per encadenar diversos desaments en una petició). */
 function desarTaula_(tot, taula, fila) {
-  aplicarOps_(Llibre.operacionsDesar(LLIBRE_, tot, taula, fila));
+  var ops = Llibre.operacionsDesar(LLIBRE_, tot, taula, fila);
+  aplicarOps_(ops);
+  Llibre.aplicar(LLIBRE_, ops);
+  return Llibre.llegir(LLIBRE_);
+}
+
+/** Correu a l'alumne/a i a l'empresa (contacte i tutor/a) quan es crea un acord. Retorna quantes adreces s'han avisat. */
+function avisarNouAcord_(tot, practica) {
+  var url = PropertiesService.getScriptProperties().getProperty('URL_PORTAL') || '';
+  var correu = Regles.correuNouAcord(tot, practica, url);
+  if (!correu.destinataris.length) return 0;
+  if (MailApp.getRemainingDailyQuota() < correu.destinataris.length) return 0;
+  MailApp.sendEmail({ to: correu.destinataris.join(','), subject: correu.assumpte, body: correu.cos, name: 'Coordinació de pràctiques' });
+  return correu.destinataris.length;
 }
 
 function pestanyesPortal_() {

@@ -332,3 +332,39 @@ dialog footer .espacio { flex: 1; }
 .alumne-tutor .cabecera-ficha { align-items: flex-start; }
 .sep-tutor { border: 0; border-top: 1px solid var(--vora); margin: .4rem 0; }
 dialog .intro .ficha { margin: .5rem 0 0; color: var(--text); }
+
+/* ---------- Formularis llargs: seccions ---------- */
+.seccio-form { grid-column: 1 / -1; margin: .8rem 0 0; padding-top: .6rem; border-top: 1px solid var(--vora); font-size: 1rem; }
+.seccio-form:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+.seccio-form small { font-weight: 400; color: var(--text-2); }
+
+/* ---------- Avís: punt on s'ha de connectar amb Drive ---------- */
+.nota-drive { background: var(--superficie); border: 1px dashed var(--info); border-left: 4px solid var(--info); }
+
+/* ---------- Calendari de l'acord ---------- */
+.calendari-mesos { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 1rem; margin-top: .8rem; }
+.mes h4 { margin: 0 0 .3rem; font-size: .95rem; }
+.mes .dies { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.mes .cap { font-size: .7rem; text-align: center; color: var(--text-2); }
+.dia { font: inherit; font-size: .8rem; aspect-ratio: 1; display: flex; align-items: center; justify-content: center;
+  border-radius: 6px; border: 1px solid var(--vora); background: var(--superficie); color: inherit; padding: 0; }
+button.dia { cursor: pointer; }
+button.dia:hover { outline: 2px solid var(--info); outline-offset: 1px; }
+.dia-cap { background: transparent; color: var(--text-2); border-color: transparent; }
+.dia-festiu { background: #e5484d; color: #fff; border-color: #e5484d; }
+.dia-vacances { background: #8b8d98; color: #fff; border-color: #8b8d98; }
+.dia-nolaboral { background: #f5a524; color: #1b1b1b; border-color: #f5a524; }
+.dia-h4 { background: #cfe8d5; color: #10391b; border-color: #9fd1ab; }
+.dia-h5 { background: #7cc48d; color: #0b2b14; border-color: #5aae6e; }
+.dia-h8 { background: #2f8a46; color: #fff; border-color: #2f8a46; }
+.dia-hx { background: #b8d4f5; color: #0d2a4d; border-color: #8db8ea; }
+.dia-mostra { display: inline-block; width: 1em; height: 1em; border-radius: 3px; vertical-align: -.15em; border: 1px solid transparent; }
+.llegenda-calendari { list-style: none; display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; padding: 0; margin: 0; font-size: .85rem; }
+.llegenda-calendari li { display: flex; align-items: center; gap: .35rem; }
+.form-calendari { margin-bottom: .5rem; }
+
+/* ---------- Seguiment de l'acord ---------- */
+.seguiment-acord { display: grid; gap: .5rem; }
+.seguiment-acord .fila-control { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; }
+.seguiment-acord .fila-control > strong { min-width: 9rem; }
+.seguiment-acord .nota { margin: .3rem 0 0; }

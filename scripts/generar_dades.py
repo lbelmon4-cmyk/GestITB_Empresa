@@ -302,17 +302,19 @@ def main():
         for _ in range(1):
             estat = random.choices(["Publicada", "Tancada", "Esborrany"], weights=[7, 2, 1])[0]
             if e["etapa_crm"] == "Negociant conveni":
-                estat = "Esborrany"
+                estat = "Pendent de validar"  # l'ha creada l'empresa i espera que l'admin la validi
             ini = date(2027, 3, 1) + timedelta(days=random.choice([0, 7, 14]))
             o = {
                 "id": f"O{len(ofertes) + 1:03d}", "empresa_id": e["id"],
                 "titol": random.choice(TITOLS.get(e["sector"], ["Pràctiques al departament TIC"])),
                 "descripcio": "Incorporació a l'equip per participar en projectes reals amb un tutor/a assignat. Es valorarà la proactivitat i les ganes d'aprendre.",
+                "requeriments": random.choice(["HTML, CSS i JavaScript. Es valora React.", "Git i una mica de PHP o Python.",
+                                               "Nivell B1 d'anglès. Es valora experiència amb WordPress.", ""]),
                 "cicles": "DAW", "places": random.choice([1, 1, 2, 3]),
                 "data_inici": iso(ini), "data_fi": iso(ini + timedelta(days=95)),
                 "horari": random.choice(["Dl-Dv 9:00-14:00", "Dl-Dv 8:00-15:00", "Dl-Dj 15:00-20:00"]),
                 "presencialitat": random.choice(["Presencial", "Presencial", "Híbrida"]), "ubicacio": e["poblacio"],
-                "estat": estat, "data_publicacio": iso(AVUI - timedelta(days=random.randint(3, 60))) if estat != "Esborrany" else "",
+                "estat": estat, "data_publicacio": iso(AVUI - timedelta(days=random.randint(3, 60))) if estat in ("Publicada", "Tancada") else "",
                 "data_limit": iso(AVUI + timedelta(days=random.randint(-5, 45))) if estat == "Publicada" else "",
             }
             o["notificada"] = o["data_publicacio"]
@@ -326,13 +328,13 @@ def main():
 
     def nova_candidatura(a, o, estat, data):
         entrevista = ""
-        if estat in ("Entrevista", "Finalista", "Acceptada") or (estat == "Rebutjada" and random.random() < 0.4):
+        if estat in ("Entrevista", "Finalista", "Seleccionat/da") or (estat == "Rebutjada" and random.random() < 0.4):
             dia = (AVUI + timedelta(days=random.randint(1, 15))) if estat == "Entrevista" else data + timedelta(days=random.randint(3, 12))
             entrevista = f"{iso(dia)}T{random.choice(['09:30', '10:00', '11:30', '12:00', '16:00'])}"
         candidatures.append({
             "id": f"C{len(candidatures) + 1:04d}", "oferta_id": o["id"], "alumne_id": a["id"], "data": iso(data),
             "estat": estat, "missatge": random.choice(["", "M'interessa molt el projecte.", "Tinc el portfoli al CV.", "Disponibilitat total d'horari."]),
-            "notes_empresa": "" if estat == "Enviada" else random.choice(["", "Bon perfil", "Entrevista feta", "Encaixa amb l'equip"]),
+            "notes_empresa": "" if estat == "Presentada" else random.choice(["", "Bon perfil", "Entrevista feta", "Encaixa amb l'equip"]),
             "entrevista_data": entrevista,
             "entrevista_lloc": random.choice(["Oficines de l'empresa", "Google Meet", "Microsoft Teams"]) if entrevista else "",
             "motiu_rebuig": random.choice(MOTIUS) if estat == "Rebutjada" else "",
@@ -342,19 +344,19 @@ def main():
     practica_de = {p["alumne_id"]: p for p in practiques if p["estat"] in ("En curs", "Pendent d'inici")}
     finalitzats = {p["alumne_id"] for p in practiques if p["estat"] == "Finalitzada"}
     for a in alumnes:
-        afins = [o for o in ofertes if a["cicle"] in o["cicles"].split(";") and o["estat"] != "Esborrany"]
+        afins = [o for o in ofertes if a["cicle"] in o["cicles"].split(";") and o["estat"] in ("Publicada", "Tancada")]
         p = practica_de.get(a["id"])
         if p:
-            propies = [o for o in oferta_de_empresa.get(p["empresa_id"], []) if o["estat"] != "Esborrany"]
+            propies = [o for o in oferta_de_empresa.get(p["empresa_id"], []) if o["estat"] in ("Publicada", "Tancada")]
             if propies:
-                nova_candidatura(a, propies[0], "Acceptada", AVUI - timedelta(days=random.randint(30, 90)))
+                nova_candidatura(a, propies[0], "Seleccionat/da", AVUI - timedelta(days=random.randint(30, 90)))
             altres = [o for o in afins if o["empresa_id"] != p["empresa_id"]]
             for o in random.sample(altres, k=min(1, len(altres))):
-                nova_candidatura(a, o, random.choice(["Rebutjada", "Retirada"]), AVUI - timedelta(days=random.randint(30, 90)))
+                nova_candidatura(a, o, "Rebutjada", AVUI - timedelta(days=random.randint(30, 90)))
         elif a["id"] not in finalitzats:
             publicades = [o for o in afins if o["estat"] == "Publicada"]
             for o in random.sample(publicades, k=min(random.randint(1, 3), len(publicades))):
-                nova_candidatura(a, o, random.choices(["Enviada", "En revisió", "Entrevista", "Finalista", "Rebutjada"], weights=[4, 3, 2, 2, 1])[0],
+                nova_candidatura(a, o, random.choices(["Presentada", "En procés", "Entrevista", "Finalista", "Rebutjada"], weights=[4, 3, 2, 2, 1])[0],
                                  AVUI - timedelta(days=random.randint(1, 40)))
 
     # Usuaris de demostració: un per perfil (canvieu-los per comptes de Google reals)
@@ -367,8 +369,8 @@ def main():
     # Que l'alumne/a de prova tingui candidatures en tots els estats principals
     estats_demo = {c["estat"] for c in cand_per_alumne.get(alumne_demo["id"], [])}
     ja = {c["oferta_id"] for c in cand_per_alumne.get(alumne_demo["id"], [])}
-    lliures = [o for o in ofertes if alumne_demo["cicle"] in o["cicles"].split(";") and o["estat"] != "Esborrany" and o["id"] not in ja]
-    for estat in ["Entrevista", "Rebutjada", "Retirada"]:
+    lliures = [o for o in ofertes if alumne_demo["cicle"] in o["cicles"].split(";") and o["estat"] in ("Publicada", "Tancada") and o["id"] not in ja]
+    for estat in ["Entrevista", "Rebutjada", "Presentada"]:
         if estat not in estats_demo and lliures:
             nova_candidatura(alumne_demo, lliures.pop(0), estat, AVUI - timedelta(days=random.randint(5, 30)))
 
@@ -376,6 +378,16 @@ def main():
         ofs = {o["id"] for o in oferta_de_empresa.get(e["id"], [])}
         return (sum(1 for c in candidatures if c["oferta_id"] in ofs), sum(1 for p in practiques if p["empresa_id"] == e["id"]))
     empresa_demo = max((e for e in empreses if e["etapa_crm"] == "Col·laboradora"), key=pes_empresa)
+    # Una oferta nova de l'empresa de demostració que espera la validació de l'admin
+    ini = date(2027, 3, 8)
+    ofertes.append({
+        "id": f"O{len(ofertes) + 1:03d}", "empresa_id": empresa_demo["id"], "titol": "Desenvolupament back-end amb PHP",
+        "descripcio": "Manteniment i noves funcionalitats de les aplicacions internes de l'empresa.",
+        "requeriments": "PHP i SQL. Es valora Laravel.", "cicles": "DAW", "places": 1,
+        "data_inici": iso(ini), "data_fi": iso(ini + timedelta(days=95)), "horari": "Dl-Dv 9:00-14:00",
+        "presencialitat": "Híbrida", "ubicacio": empresa_demo["poblacio"], "estat": "Pendent de validar",
+        "data_publicacio": "", "data_limit": "", "notificada": "",
+    })
     # Tutor/a de pràctiques de l'institut (pestanya Tutors) amb més alumnat
     tutor_demo = max((t for t in tutors if t["tipus"] == "Centre"), key=lambda t: sum(1 for a in alumnes if a["tutor_centre_id"] == t["id"]))
     # Tutor/a de l'empresa de demostració (import_empresa) amb més alumnat
@@ -387,7 +399,6 @@ def main():
         {"email": "alumne.demo@example.com", "rol": "alumne", "ref_id": alumne_demo["id"], "nom": f"{alumne_demo['nom']} {alumne_demo['cognoms']}"},
         {"email": "empresa.demo@example.com", "rol": "empresa", "ref_id": empresa_demo["id"], "nom": empresa_demo["nom"]},
         {"email": "tutor.demo@example.com", "rol": "tutor_centre", "ref_id": tutor_demo["id"], "nom": tutor_demo["nom"]},
-        {"email": "tutor.empresa.demo@example.com", "rol": "tutor_empresa", "ref_id": tutor_emp_demo["id"], "nom": tutor_emp_demo["nom"]},
     ]
     for k, u in enumerate(usuaris, 1):
         sal = hashlib.sha256(f"gestitb-{u['email']}".encode()).hexdigest()[:16]
@@ -442,6 +453,23 @@ def capcalera(ws, fila):
 
 def a_data(v):
     return date.fromisoformat(v) if v else None
+
+
+def festius_mostra():
+    """Calendari escolar de mostra (curs 2026-2027): festius, vacances i dies de lliure disposició."""
+    dies = [("2026-10-12", "Festiu", "Festa nacional d'Espanya"), ("2026-12-07", "Festiu no laboral", "Dia de lliure disposició"),
+            ("2026-12-08", "Festiu", "La Immaculada"), ("2026-12-25", "Festiu", "Nadal"), ("2027-01-01", "Festiu", "Cap d'any"),
+            ("2027-01-06", "Festiu", "Reis"), ("2027-02-08", "Festiu no laboral", "Dia de lliure disposició"),
+            ("2027-03-29", "Festiu", "Dilluns de Pasqua"), ("2027-05-17", "Festiu", "Segona Pasqua (festa local)"),
+            ("2027-06-24", "Festiu", "Sant Joan")]
+    for inici, fi, nom in [("2026-12-21", "2027-01-07", "Vacances de Nadal"), ("2027-03-22", "2027-03-26", "Vacances de Setmana Santa")]:
+        d = date.fromisoformat(inici)
+        while d <= date.fromisoformat(fi):
+            if d.weekday() < 5 and iso(d) not in [x[0] for x in dies]:
+                dies.append((iso(d), "Vacances", nom))
+            d += timedelta(days=1)
+    dies.sort()
+    return [{"id": f"F{k:03d}", "data": d, "tipus": t, "descripcio": n} for k, (d, t, n) in enumerate(dies, 1)]
 
 
 def full_simple(wb, nom, files, cols):
@@ -617,7 +645,7 @@ def exportar_format_institut(t, tutor_demo):
         x["practica_id"] = id_practica[x["practica_id"]]
         x["autor_id"] = id_tutor.get(x["autor_id"], x["autor_id"])
     for u in t["Usuaris"]:
-        if u["rol"] in ("tutor_centre", "tutor_empresa"):
+        if u["rol"] == "tutor_centre":
             u["ref_id"] = id_tutor[u["ref_id"]]
     camps_crm = ["id", "sector", "places", "conveni_estat", "conveni_num", "conveni_vigencia", "valoracio", "web", "descripcio",
                  "etapa_crm", "origen", "responsable_id", "proper_contacte"]
@@ -629,8 +657,40 @@ def exportar_format_institut(t, tutor_demo):
     full_simple(wb, "Interaccions", t["Interaccions"], list(t["Interaccions"][0]))
     full_simple(wb, "Seguiments", t["Seguiments"], list(t["Seguiments"][0]))
     full_simple(wb, "Portal_Empreses", t["Empreses"], camps_crm)
+    # Seguiment de l'acord: signatures del REF 05 i REF 06 (alumne, empresa i institut)
+    signatures = ["ref05_alumne", "ref05_empresa", "ref05_institut", "ref06_alumne", "ref06_empresa", "ref06_institut"]
+    ordre = sorted(t["Practiques"], key=lambda p: p["data_inici"])
+    for k, p in enumerate(ordre):
+        n = 6 if k < 2 else (3 if k < 4 else 0)
+        for j, camp in enumerate(signatures):
+            p[camp] = iso(date.fromisoformat(p["data_inici"]) + timedelta(days=j)) if j < n and p["data_inici"] <= iso(AVUI) else ""
     full_simple(wb, "Portal_Practiques", [dict(p, id=id_practica[p["id"]]) for p in t["Practiques"]],
-                ["id", "hores_totals", "hores_fetes", "horari", "presencialitat", "nota_empresa", "nota_final"])
+                ["id", "hores_totals", "hores_fetes", "horari", "presencialitat", "nota_empresa", "nota_final"] + signatures)
+
+    # Calendari escolar (mostra, curs 2026-2027): dies sense pràctiques
+    festius = festius_mostra()
+    full_simple(wb, "Festius", festius, ["id", "data", "tipus", "descripcio"])
+    # Calendaris de dos acords que encara no han començat: un per acceptar (l'empresa ja l'ha acceptat) i un en preparació
+    dies_lliures = {f["data"] for f in festius}
+    futurs = [p for p in ordre if p["data_inici"] > iso(AVUI)][:2]
+    calendaris = []
+    for k, p in enumerate(futurs):
+        hores_dia, total = 5, (515 if "General" in p["modalitat"] else 1000)
+        d, acumulat, dies = date.fromisoformat(p["data_inici"]), 0, []
+        while acumulat < total:
+            if d.weekday() < 5 and iso(d) not in dies_lliures:
+                dies.append(f"{iso(d)}={hores_dia}")
+                acumulat += hores_dia
+            d += timedelta(days=1)
+        calendaris.append({
+            "id": "K-" + id_practica[p["id"]], "practica_id": id_practica[p["id"]], "estat": "Proposat" if k == 0 else "Esborrany",
+            "hores_totals": total, "hores_dia": hores_dia, "dies_setmana": "1;2;3;4;5", "dies": ";".join(dies),
+            "data_inici": dies[0].split("=")[0], "data_fi": dies[-1].split("=")[0], "hores_planificades": acumulat, "total_dies": len(dies),
+            "acceptat_empresa": iso(AVUI) if k == 0 else "", "acceptat_institut": "", "data_actualitzacio": iso(AVUI),
+        })
+    full_simple(wb, "Calendaris", calendaris, ["id", "practica_id", "estat", "hores_totals", "hores_dia", "dies_setmana", "dies",
+                                              "data_inici", "data_fi", "hores_planificades", "total_dies", "acceptat_empresa",
+                                              "acceptat_institut", "data_actualitzacio"])
     full_simple(wb, "Portal_Alumnes", [a for a in t["Alumnes"] if a["observacions"]], ["id", "cv_url", "observacions", "curs"])
     desti = ARREL / "data" / "GestITB_Practiques.xlsx"
     wb.save(desti)

@@ -11,7 +11,7 @@
 const D = (() => {
   const CFG = window.CONFIG || {};
   const mode = CFG.API_URL ? 'api' : 'demo';
-  const CLAU_DADES = 'gestitb-demo-llibre-v6'; // v6: empreses amb N tutors (N files a import_empresa)
+  const CLAU_DADES = 'gestitb-demo-llibre-v8'; // v8: calendaris, festius i seguiment dels acords
   try { ['gestitb-demo-dades-v1', 'gestitb-demo-dades-v2'].forEach((k) => localStorage.removeItem(k)); } catch (e) { /* res */ }
   const CLAU_SESSIO = mode === 'demo' ? 'gestitb-demo-sessio' : 'gestitb-token';
 
@@ -22,6 +22,7 @@ const D = (() => {
   let usuari = null;
   let origen = '';
   let darrerAvis = null; // correu de nova oferta enviat (api) o simulat (demo) en el darrer desament
+  let darrerAcord = null; // correu de nou acord enviat (api) o simulat (demo) en el darrer desament
 
   // ---------- Utilitats internes ----------
   const aText = (v) => {
@@ -214,9 +215,11 @@ const D = (() => {
 
   async function desar(taula, fila) {
     let desada;
-    darrerAvis = null;
+    darrerAvis = null; darrerAcord = null;
+    const acordNou = taula === 'Practiques' && !(tot || vista).Practiques.some((p) => (fila.id && p.id === fila.id) || p.alumne_id === fila.alumne_id);
     if (mode === 'demo') {
       desada = Regles.autoritzarDesar(tot, usuari, taula, { ...fila });
+      if (acordNou) darrerAcord = Regles.correuNouAcord(tot, desada, location.href.split('#')[0]);
       if (!desada.id) desada.id = Regles.nouId(tot, taula);
       if (taula === 'Ofertes' && Regles.publicaOferta(desada)) {
         // A la demo no s'envia res: es mostra el correu que s'enviaria
@@ -229,6 +232,7 @@ const D = (() => {
       const r = await api('desar', { taula, fila });
       desada = r.fila;
       darrerAvis = r.avisats ? { enviat: true, total: r.avisats } : null;
+      darrerAcord = r.acordAvisats !== undefined ? { enviat: true, total: r.acordAvisats } : null;
       await recarregar();
     }
     return perId(taula, desada.id) || desada;
@@ -254,6 +258,7 @@ const D = (() => {
       email = String(email || '').trim().toLowerCase();
       const r = Regles.registrarEmpresa(tot, email, dades);
       if (contrasenya) r.usuari.contrasenya = await hashContrasenya(contrasenya);
+      if (r.empresa) aplicarOps(Llibre.operacionsDesar(llibre, tot, 'Empreses', r.empresa));
       aplicarOps(Llibre.operacionsDesar(llibre, tot, 'Usuaris', r.usuari));
       return entrar(email);
     }
@@ -263,6 +268,23 @@ const D = (() => {
     }
     await api('registrarEmpresa', { dades });
     return recarregar();
+  }
+
+  /** Alta d'alumne/a des del portal: formulari + fila al cicle + usuari (queda pendent de validació). */
+  async function registrarAlumne(dades, email, contrasenya) {
+    if (String(contrasenya || '').length < Regles.LONGITUD_MIN_CONTRASENYA) {
+      throw new Error(`La contrasenya ha de tenir com a mínim ${Regles.LONGITUD_MIN_CONTRASENYA} caràcters`);
+    }
+    email = String(email || '').trim().toLowerCase();
+    if (mode === 'demo') {
+      const r = Regles.registrarAlumne(tot, email, dades);
+      r.usuari.contrasenya = await hashContrasenya(contrasenya);
+      aplicarOps(Llibre.operacionsDesar(llibre, tot, 'Alumnes', r.alumne));
+      aplicarOps(Llibre.operacionsDesar(llibre, tot, 'Usuaris', r.usuari));
+      return entrar(email);
+    }
+    await api('registrarAlumne', { dades, email, contrasenya });
+    return entrarAmbContrasenya(email, contrasenya);
   }
 
   async function importarXlsx(fitxer) {
@@ -333,9 +355,9 @@ const D = (() => {
   const candidaturesOferta = (id) => taula('Candidatures').filter((c) => c.oferta_id === id);
 
   return {
-    get mode() { return mode; }, get usuari() { return usuari; }, get origen() { return origen; }, get darrerAvis() { return darrerAvis; },
+    get mode() { return mode; }, get usuari() { return usuari; }, get origen() { return origen; }, get darrerAvis() { return darrerAvis; }, get darrerAcord() { return darrerAcord; },
     ESTATS_ALUMNE, ETAPES_CRM, CICLES, cicles,
-    iniciar, recarregar, entrar, entrarAmbContrasenya, canviarContrasenya, sortir, desar, esborrar, registrarEmpresa, importarXlsx, exportarXlsx, restablirDemo, usuarisDemo,
+    iniciar, recarregar, entrar, entrarAmbContrasenya, canviarContrasenya, sortir, desar, esborrar, registrarEmpresa, registrarAlumne, importarXlsx, exportarXlsx, restablirDemo, usuarisDemo,
     taula, perId, nomAlumne, nomAlumneId, nomTutor, nomEmpresa, practiquesAlumne, practiquesEmpresa, practicaActual, estatAlumne,
     placesOcupades, darrerSeguiment, darreraInteraccio, horesPrevistes, tutorsCentre, candidaturesOferta,
   };

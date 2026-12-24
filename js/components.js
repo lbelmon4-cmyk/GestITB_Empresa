@@ -17,8 +17,8 @@ const C = (() => {
     // CRM
     'Identificada': 'neutro', 'Contactada': 'info', 'Interessada': 'info', 'Negociant conveni': 'aviso', 'Col·laboradora': 'ok', 'Descartada': 'critico',
     // candidatures i ofertes
-    'Enviada': 'neutro', 'En revisió': 'info', 'Entrevista': 'aviso', 'Finalista': 'info', 'Acceptada': 'ok', 'Rebutjada': 'critico', 'Retirada': 'neutro',
-    'Esborrany': 'neutro', 'Publicada': 'ok', 'Tancada': 'neutro',
+    'Presentada': 'neutro', 'En procés': 'info', 'Entrevista': 'aviso', 'Finalista': 'info', 'Seleccionat/da': 'ok', 'Rebutjada': 'critico',
+    'Esborrany': 'neutro', 'Pendent de validar': 'aviso', 'Proposat': 'aviso', 'Acceptat': 'ok', 'Publicada': 'ok', 'Tancada': 'neutro',
     // usuaris i resultats
     'Actiu': 'ok', 'Bloquejat': 'critico',
     'Positiu': 'ok', 'Neutre': 'neutro', 'Sense resposta': 'aviso', 'Negatiu': 'critico', 'Sí': 'critico', 'No': 'neutro',
@@ -177,6 +177,7 @@ const C = (() => {
     form.dataset.generacio = String(Number(form.dataset.generacio || 0) + 1);
     const v = opciones.valores || {};
     const campo = (c) => {
+      if (c.tipo === 'seccio') return `<h3 class="seccio-form">${esc(c.titulo)}${c.ayuda ? ` <small>${esc(c.ayuda)}</small>` : ''}</h3>`;
       const val = v[c.clave] ?? c.defecto ?? '';
       const id = `campo-${c.clave}`;
       const req = c.requerido ? 'required' : '';
@@ -215,7 +216,7 @@ const C = (() => {
       e.preventDefault();
       const fd = new FormData(form);
       const datos = {};
-      opciones.campos.forEach((c) => { datos[c.clave] = c.tipo === 'checks' ? fd.getAll(c.clave).join(';') : (fd.get(c.clave) ?? ''); });
+      opciones.campos.filter((c) => c.tipo !== 'seccio').forEach((c) => { datos[c.clave] = c.tipo === 'checks' ? fd.getAll(c.clave).join(';') : (fd.get(c.clave) ?? ''); });
       const falta = opciones.campos.find((c) => c.tipo === 'checks' && c.requerido && !datos[c.clave]);
       if (falta) { aviso(`Marca almenys una opció a «${falta.titulo}»`, 'error'); return; }
       const boton = form.querySelector('[type=submit]');
