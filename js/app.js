@@ -25,9 +25,6 @@ const App = (() => {
     tutor_centre: [
       { items: [['el-meu-alumnat', 'El meu alumnat'], ['candidatures', 'Candidatures'], ['ofertes', 'Ofertes']] },
     ],
-    tutor_empresa: [
-      { items: [['el-meu-alumnat', 'El meu alumnat'], ['candidatures', 'Candidatures'], ['ofertes', 'Ofertes']] },
-    ],
   };
 
   const RUTES = {
@@ -62,7 +59,7 @@ const App = (() => {
   };
   const rutesPermeses = () => {
     const base = menuActual().flatMap((g) => g.items.map(([r]) => r));
-    const fitxes = { admin: ['crm/empresa', 'oferta', 'alumne'], empresa: ['oferta'], tutor_centre: ['oferta'], tutor_empresa: ['oferta'] };
+    const fitxes = { admin: ['crm/empresa', 'oferta', 'alumne'], empresa: ['oferta'], tutor_centre: ['oferta'] };
     return [...base, ...((D.usuari && !D.usuari.pendent && fitxes[D.usuari.rol]) || [])];
   };
 
@@ -154,7 +151,6 @@ const App = (() => {
       alumne: "Veu les ofertes del seu cicle, s'hi apunta i segueix l'estat de les candidatures.",
       empresa: 'Gestiona les seves ofertes i candidats: finalistes, entrevistes i rebuigs.',
       tutor_centre: "Tutor/a de l'institut: segueix el seu alumnat (seguiment mensual, hores, candidatures).",
-      tutor_empresa: "Tutor/a de l'empresa: consulta l'alumnat que té en pràctiques i en fa el seguiment.",
     };
     const ambGoogle = !demo && (window.CONFIG || {}).GOOGLE_CLIENT_ID;
     el.innerHTML = `

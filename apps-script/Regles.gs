@@ -11,18 +11,22 @@
  *  - alumne          Es reconeix pel seu correu a la pestanya Alumnes (o a Usuaris).
  *  - empresa         Es dona d'alta des del portal i queda Pendent fins que coordinació la valida.
  *  - tutor_centre    Tutor/a de l'institut. Es reconeix pel seu correu a la pestanya Tutors.
- *  - tutor_empresa   Tutor/a de l'empresa (secció tutor/a d'import_empresa). Es reconeix pel seu correu.
+ * El tutor/a d'empresa no entra al portal: és una dada de l'acord (secció tutor/a d'import_empresa).
  */
 var Regles = (function () {
   var TAULES = ['Empreses', 'Interaccions', 'Alumnes', 'Tutors', 'Practiques', 'Seguiments', 'Documents', 'Ofertes', 'Candidatures', 'Usuaris', 'Cicles'];
   var PREFIXOS = { Empreses: 'E', Interaccions: 'I', Alumnes: 'A', Tutors: 'T', Practiques: 'P', Seguiments: 'S', Documents: 'D', Ofertes: 'O', Candidatures: 'C', Usuaris: 'U' };
   var AMPLADES = { Empreses: 2, Alumnes: 3, Practiques: 3, Tutors: 2, Ofertes: 3, Usuaris: 3, Interaccions: 4, Seguiments: 4, Documents: 4, Candidatures: 4 };
 
-  var ESTATS_CANDIDATURA = ['Enviada', 'En revisió', 'Entrevista', 'Finalista', 'Acceptada', 'Rebutjada', 'Retirada'];
-  var ESTATS_CANDIDATURA_TANCATS = ['Acceptada', 'Rebutjada', 'Retirada'];
-  var ESTATS_OFERTA = ['Esborrany', 'Publicada', 'Tancada'];
-  var ROLS = ['admin', 'alumne', 'empresa', 'tutor_centre', 'tutor_empresa'];
-  var esTutor = function (u) { return u && (u.rol === 'tutor_centre' || u.rol === 'tutor_empresa'); };
+  var ESTATS_CANDIDATURA = ['Presentada', 'En procés', 'Entrevista', 'Finalista', 'Seleccionat/da', 'Rebutjada'];
+  var ESTATS_CANDIDATURA_TANCATS = ['Seleccionat/da', 'Rebutjada'];
+  // Estats que l'empresa pot posar a les candidatures de les seves ofertes
+  var ESTATS_CANDIDATURA_EMPRESA = ['En procés', 'Entrevista', 'Finalista', 'Seleccionat/da', 'Rebutjada'];
+  // L'oferta que crea l'empresa queda «Pendent de validar» fins que l'admin la publica
+  var ESTATS_OFERTA = ['Esborrany', 'Pendent de validar', 'Publicada', 'Tancada'];
+  var ESTATS_OFERTA_EMPRESA = ['Esborrany', 'Pendent de validar'];
+  var ROLS = ['admin', 'alumne', 'empresa', 'tutor_centre'];
+  var esTutor = function (u) { return u && u.rol === 'tutor_centre'; };
 
   // Camps que cada perfil pot veure d'altres taules
   var CAMPS_EMPRESA_PUBLICS = ['id', 'nom', 'sector', 'poblacio', 'adreca', 'web', 'descripcio'];
@@ -85,6 +89,7 @@ var Regles = (function () {
     var reg = (tot.Usuaris || []).filter(function (x) { return norm(x.email) === email; })[0];
     if (reg) {
       if (reg.estat === 'Bloquejat') { u.rol = 'bloquejat'; return u; }
+      if (ROLS.indexOf(reg.rol) === -1) return u; // perfil que ja no existeix (p. ex. l'antic tutor_empresa)
       u.rol = reg.rol; u.ref_id = text(reg.ref_id); u.nom = text(reg.nom); u.usuari_id = reg.id;
       u.pendent = reg.estat === 'Pendent';
       return u;
@@ -92,7 +97,7 @@ var Regles = (function () {
     var a = (tot.Alumnes || []).filter(function (x) { return norm(x.email) === email; })[0];
     if (a) { u.rol = 'alumne'; u.ref_id = a.id; u.nom = a.nom + ' ' + a.cognoms; return u; }
     var t = (tot.Tutors || []).filter(function (x) { return norm(x.email) === email; })[0];
-    if (t) { u.rol = t.tipus === 'Centre' ? 'tutor_centre' : 'tutor_empresa'; u.ref_id = t.id; u.nom = t.nom; return u; }
+    if (t && t.tipus === 'Centre') { u.rol = 'tutor_centre'; u.ref_id = t.id; u.nom = t.nom; return u; }
     return u;
   }
 
@@ -145,7 +150,7 @@ var Regles = (function () {
     if (esTutor(u)) {
       var tutor = perId(tot.Tutors, u.ref_id);
       if (!tutor) return v;
-      // Tutor/a de l'institut (pestanya Tutors): el seu alumnat. Tutor/a d'empresa: les pràctiques que tutoritza.
+      // Tutor/a de l'institut (pestanya Tutors): el seu alumnat i els acords on és tutor/a.
       var meus = {};
       tot.Alumnes.forEach(function (a) { if (a.tutor_centre_id === tutor.id) meus[a.id] = true; });
       v.Practiques = tot.Practiques.filter(function (p) { return p.tutor_empresa_id === tutor.id || p.tutor_centre_id === tutor.id || meus[p.alumne_id]; });
@@ -235,22 +240,15 @@ var Regles = (function () {
     if (u.rol === 'alumne') {
       var jo = perId(tot.Alumnes, u.ref_id);
       if (taula === 'Candidatures') {
-        if (existent) {
-          if (existent.alumne_id !== jo.id) throw error('No és la teva candidatura');
-          if (fila.estat && fila.estat !== 'Retirada') throw error('Només pots retirar la candidatura');
-          if (ESTATS_CANDIDATURA_TANCATS.indexOf(existent.estat) !== -1) throw error('Aquesta candidatura ja està tancada');
-          aplicar(['estat']);
-          base.data_actualitzacio = avuiIso();
-          return base;
-        }
+        if (existent) throw error("L'estat de la candidatura el porta l'empresa");
         if (jo.formulari_complet !== 'Sí') throw error("Abans d'apuntar-te a una oferta has d'omplir el formulari de pràctiques de l'alumnat");
         var oferta = perId(tot.Ofertes, fila.oferta_id);
         if (!oferta || oferta.estat !== 'Publicada') throw error("L'oferta no està oberta");
         if (oferta.data_limit && oferta.data_limit < avuiIso()) throw error("El termini d'inscripció d'aquesta oferta ha acabat");
         if (!ofertaPerCicle(oferta, jo.cicle)) throw error('Aquesta oferta no és per al teu cicle');
-        var repetida = tot.Candidatures.some(function (c) { return c.alumne_id === jo.id && c.oferta_id === oferta.id && c.estat !== 'Retirada'; });
+        var repetida = tot.Candidatures.some(function (c) { return c.alumne_id === jo.id && c.oferta_id === oferta.id; });
         if (repetida) throw error('Ja estàs inscrit/a en aquesta oferta');
-        return { oferta_id: oferta.id, alumne_id: jo.id, data: avuiIso(), estat: 'Enviada', missatge: text(fila.missatge), notes_empresa: '',
+        return { oferta_id: oferta.id, alumne_id: jo.id, data: avuiIso(), estat: 'Presentada', missatge: text(fila.missatge), notes_empresa: '',
           entrevista_data: '', entrevista_lloc: '', motiu_rebuig: '', data_actualitzacio: avuiIso() };
       }
       if (taula === 'Alumnes' && existent && existent.id === jo.id) return aplicar(['cv_url']);
@@ -262,16 +260,22 @@ var Regles = (function () {
       if (!emp) throw error("No s'ha trobat l'empresa");
       if (taula === 'Ofertes') {
         if (existent && existent.empresa_id !== emp.id) throw error("No és una oferta de la teva empresa");
-        aplicar(['titol', 'descripcio', 'cicles', 'places', 'data_inici', 'data_fi', 'horari', 'presencialitat', 'ubicacio', 'estat', 'data_limit']);
+        if (existent && ESTATS_OFERTA_EMPRESA.indexOf(existent.estat) === -1) {
+          // Un cop validada per l'admin, l'empresa només la pot tancar
+          if (fila.estat !== 'Tancada') throw error("Aquesta oferta ja està validada: només la pots tancar. Per canviar-la, parla amb coordinació.");
+          aplicar(['estat']);
+          return base;
+        }
+        aplicar(['titol', 'descripcio', 'requeriments', 'cicles', 'places', 'data_inici', 'data_fi', 'horari', 'presencialitat', 'ubicacio', 'estat', 'data_limit']);
         base.empresa_id = emp.id;
+        if (ESTATS_OFERTA_EMPRESA.indexOf(base.estat) === -1) base.estat = 'Pendent de validar';
         validarOferta(base);
         return base;
       }
       if (taula === 'Candidatures' && existent) {
         var of = perId(tot.Ofertes, existent.oferta_id);
         if (!of || of.empresa_id !== emp.id) throw error("Aquesta candidatura no és d'una oferta teva");
-        if (existent.estat === 'Retirada') throw error("L'alumne/a ha retirat aquesta candidatura");
-        if (fila.estat && ['En revisió', 'Entrevista', 'Finalista', 'Acceptada', 'Rebutjada'].indexOf(fila.estat) === -1) throw error('Estat no permès');
+        if (fila.estat && ESTATS_CANDIDATURA_EMPRESA.indexOf(fila.estat) === -1) throw error('Estat no permès');
         aplicar(['estat', 'notes_empresa', 'entrevista_data', 'entrevista_lloc', 'motiu_rebuig']);
         validarCandidatura(base);
         base.data_actualitzacio = avuiIso();
@@ -427,6 +431,7 @@ var Regles = (function () {
       oferta.horari ? '  Horari: ' + oferta.horari + (oferta.presencialitat ? ' · ' + oferta.presencialitat : '') : '',
       oferta.data_limit ? '  Inscripció fins al: ' + oferta.data_limit : '', '',
       text(oferta.descripcio), '',
+      text(oferta.requeriments) ? 'Requeriments: ' + text(oferta.requeriments) : '', '',
       "Pots veure l'oferta i inscriure-t'hi des del portal de pràctiques" + (urlPortal ? ': ' + urlPortal : '.'), '',
       'Coordinació de pràctiques',
     ].filter(function (l) { return l !== null; });
@@ -437,6 +442,7 @@ var Regles = (function () {
 
   return {
     TAULES: TAULES, ROLS: ROLS, ESTATS_CANDIDATURA: ESTATS_CANDIDATURA, ESTATS_CANDIDATURA_TANCATS: ESTATS_CANDIDATURA_TANCATS,
+    ESTATS_CANDIDATURA_EMPRESA: ESTATS_CANDIDATURA_EMPRESA, ESTATS_OFERTA_EMPRESA: ESTATS_OFERTA_EMPRESA,
     ESTATS_OFERTA: ESTATS_OFERTA, nouId: nouId, resoldreUsuari: resoldreUsuari, vistaDades: vistaDades,
     autoritzarDesar: autoritzarDesar, autoritzarEsborrar: autoritzarEsborrar, registrarEmpresa: registrarEmpresa,
     usuariAmbContrasenya: usuariAmbContrasenya, textHash: textHash, formatContrasenya: formatContrasenya,

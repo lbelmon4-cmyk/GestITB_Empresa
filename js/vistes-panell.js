@@ -48,7 +48,8 @@ window.Vistes = window.Vistes || {};
     const pendentsValidar = D.taula('Usuaris').filter((u) => u.estat === 'Pendent');
     const empreses = D.taula('Empreses');
     const convenisCaducant = empreses.filter((e) => e.conveni_estat === 'Signat' && e.conveni_vigencia && U.diasDesdeHoy(e.conveni_vigencia) <= 60);
-    const acceptadesSensePractica = cands.filter((c) => c.estat === 'Acceptada' && !ps.some((p) => p.alumne_id === c.alumne_id && p.empresa_id === (D.perId('Ofertes', c.oferta_id) || {}).empresa_id));
+    const ofertesPerValidar = D.taula('Ofertes').filter((o) => o.estat === 'Pendent de validar');
+    const acceptadesSensePractica = cands.filter((c) => c.estat === 'Seleccionat/da' && !ps.some((p) => p.alumne_id === c.alumne_id && p.empresa_id === (D.perId('Ofertes', c.oferta_id) || {}).empresa_id));
     const senseSeg = enCurs.filter((p) => { const s = D.darrerSeguiment(p.id); return !s || U.diasDesdeHoy(s.data) < -30; });
     const vencuts = empreses.filter((e) => e.proper_contacte && U.diasDesdeHoy(e.proper_contacte) < 0 && e.etapa_crm !== 'Descartada');
     const entrevistes = U.ordenar(cands.filter((c) => c.entrevista_data && U.diasDesdeHoy(c.entrevista_data) >= 0 && ['Entrevista', 'Finalista'].includes(c.estat)), 'entrevista_data').slice(0, 6);
@@ -57,7 +58,8 @@ window.Vistes = window.Vistes || {};
     const alerta = (n, text, ruta) => (n ? `<li><a href="#/${ruta}"><strong>${n}</strong> ${esc(text)}</a></li>` : '');
     const alertes = [
       alerta(pendentsValidar.length, "empresa(es) pendents de validar l'alta", 'usuaris'),
-      alerta(acceptadesSensePractica.length, 'candidatura(es) acceptada(es) sense acord creat (obre l\'oferta)', 'ofertes'),
+      alerta(ofertesPerValidar.length, 'oferta(es) pendent(s) de validar', 'ofertes'),
+      alerta(acceptadesSensePractica.length, 'candidatura(es) seleccionada(es) sense acord creat (obre l\'oferta)', 'ofertes'),
       alerta(senseSeg.length, 'pràctica(es) sense seguiment fa més de 30 dies', 'seguiment'),
       alerta(convenisCaducant.length, 'conveni(s) caducat(s) o a punt de caducar', 'crm/empreses'),
       alerta(vencuts.length, "contacte(s) amb empreses vençut(s)", 'crm/prospeccio'),
@@ -82,7 +84,7 @@ window.Vistes = window.Vistes || {};
   };
 
   // ---------- Usuaris (admin) ----------
-  const NOMS_ROL = { admin: 'Admin', alumne: 'Alumne/a', empresa: 'Empresa', tutor_centre: "Tutor/a de l'institut", tutor_empresa: "Tutor/a d'empresa" };
+  const NOMS_ROL = { admin: 'Admin', alumne: 'Alumne/a', empresa: 'Empresa', tutor_centre: "Tutor/a de l'institut", tutor_empresa: "Tutor/a d'empresa (ja no té accés)" };
   V.NOMS_ROL = NOMS_ROL;
   const refNom = (u) => (u.rol === 'empresa' ? D.nomEmpresa(u.ref_id) : u.rol === 'alumne' ? D.nomAlumneId(u.ref_id) : u.rol === 'tutor_empresa' || u.rol === 'tutor_centre' ? D.nomTutor(u.ref_id) : '—');
 
@@ -208,7 +210,7 @@ window.Vistes = window.Vistes || {};
     const e = D.taula('Empreses')[0] || {};
     const ofertes = D.taula('Ofertes');
     const cands = D.taula('Candidatures');
-    const noves = cands.filter((c) => c.estat === 'Enviada');
+    const noves = cands.filter((c) => c.estat === 'Presentada');
     const entrevistes = U.ordenar(cands.filter((c) => c.entrevista_data && U.diasDesdeHoy(c.entrevista_data) >= 0 && ['Entrevista', 'Finalista'].includes(c.estat)), 'entrevista_data');
     const ps = D.taula('Practiques').filter((p) => ['En curs', "Pendent d'inici"].includes(p.estat));
     el.innerHTML = `

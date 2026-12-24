@@ -43,6 +43,7 @@ var Llibre = (function () {
   var F_FORM = 'form_alumnat';
   var F_TUTORS = 'Tutors';
   var ID_PORTAL = 'ID portal';
+  var ESTATS_CANDIDATURA_ANTICS = { 'Enviada': 'Presentada', 'En revisió': 'En procés', 'Acceptada': 'Seleccionat/da', 'Retirada': 'Rebutjada' };
   var NATIVES = ['Interaccions', 'Seguiments', 'Documents', 'Ofertes', 'Candidatures', 'Usuaris'];
   var EXTRES = { Empreses: 'Portal_Empreses', Alumnes: 'Portal_Alumnes', Practiques: 'Portal_Practiques', Tutors: 'Portal_Tutors' };
 
@@ -211,6 +212,8 @@ var Llibre = (function () {
   function llegir(llibre) {
     var tot = { Cicles: CICLES.map(function (c) { return { codi: c.codi, nom: c.nom, full: FULLS_CICLE[c.codi] }; }) };
     NATIVES.forEach(function (t) { tot[t] = taulaNativa(llibre, t); });
+    // Estats de candidatura antics -> estats actuals
+    tot.Candidatures.forEach(function (c) { if (ESTATS_CANDIDATURA_ANTICS[c.estat]) c.estat = ESTATS_CANDIDATURA_ANTICS[c.estat]; });
     var extres = {};
     Object.keys(EXTRES).forEach(function (t) { extres[t] = perId(taulaNativa(llibre, EXTRES[t])); });
 

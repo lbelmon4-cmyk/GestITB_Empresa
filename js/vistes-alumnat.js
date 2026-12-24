@@ -103,19 +103,16 @@ window.Vistes = window.Vistes || {};
   };
 
   V.formSeguiment = (practica, s) => {
-    const esTutorEmpresa = rol() === 'tutor_empresa';
     C.formulario({
       titulo: `Seguiment de ${D.nomAlumneId(practica.alumne_id)}`,
-      valores: s || { data: U.iso(U.hoy()), tipus: esTutorEmpresa ? "Informe del tutor/a d'empresa" : 'Trucada', incidencia: 'No', autor_id: practica.tutor_centre_id },
+      valores: s || { data: U.iso(U.hoy()), tipus: 'Trucada', incidencia: 'No', autor_id: practica.tutor_centre_id },
       campos: [
         { clave: 'data', titulo: 'Data', tipo: 'date', requerido: true },
-        ...(esTutorEmpresa ? [] : [
-          { clave: 'tipus', titulo: 'Tipus', tipo: 'select', opciones: TIPUS_SEGUIMENT },
-          { clave: 'autor_id', titulo: 'Qui', tipo: 'select', opciones: D.taula('Tutors').filter((t) => t.tipus === 'Centre' || t.id === practica.tutor_empresa_id).map((t) => ({ valor: t.id, texto: t.nom })) },
-        ]),
+        { clave: 'tipus', titulo: 'Tipus', tipo: 'select', opciones: TIPUS_SEGUIMENT },
+        { clave: 'autor_id', titulo: 'Qui', tipo: 'select', opciones: D.taula('Tutors').filter((t) => t.tipus === 'Centre' || t.id === practica.tutor_empresa_id).map((t) => ({ valor: t.id, texto: t.nom })) },
         { clave: 'resum', titulo: 'Com va? (resum)', tipo: 'textarea', requerido: true },
         { clave: 'incidencia', titulo: 'Hi ha alguna incidència?', tipo: 'select', opciones: ['No', 'Sí'], requerido: true },
-        ...(esTutorEmpresa ? [] : [{ clave: 'incidencia_resolta', titulo: 'Incidència resolta', tipo: 'select', opciones: ['No', 'Sí'] }]),
+        { clave: 'incidencia_resolta', titulo: 'Incidència resolta', tipo: 'select', opciones: ['No', 'Sí'] },
         { clave: 'propera_accio', titulo: 'Propera acció', completo: true },
       ],
       alGuardar: async (v) => {

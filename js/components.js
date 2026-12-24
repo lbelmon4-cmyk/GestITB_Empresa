@@ -17,8 +17,8 @@ const C = (() => {
     // CRM
     'Identificada': 'neutro', 'Contactada': 'info', 'Interessada': 'info', 'Negociant conveni': 'aviso', 'Col·laboradora': 'ok', 'Descartada': 'critico',
     // candidatures i ofertes
-    'Enviada': 'neutro', 'En revisió': 'info', 'Entrevista': 'aviso', 'Finalista': 'info', 'Acceptada': 'ok', 'Rebutjada': 'critico', 'Retirada': 'neutro',
-    'Esborrany': 'neutro', 'Publicada': 'ok', 'Tancada': 'neutro',
+    'Presentada': 'neutro', 'En procés': 'info', 'Entrevista': 'aviso', 'Finalista': 'info', 'Seleccionat/da': 'ok', 'Rebutjada': 'critico',
+    'Esborrany': 'neutro', 'Pendent de validar': 'aviso', 'Publicada': 'ok', 'Tancada': 'neutro',
     // usuaris i resultats
     'Actiu': 'ok', 'Bloquejat': 'critico',
     'Positiu': 'ok', 'Neutre': 'neutro', 'Sense resposta': 'aviso', 'Negatiu': 'critico', 'Sí': 'critico', 'No': 'neutro',
