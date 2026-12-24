@@ -57,7 +57,7 @@ window.Vistes = window.Vistes || {};
 
     const alerta = (n, text, ruta) => (n ? `<li><a href="#/${ruta}"><strong>${n}</strong> ${esc(text)}</a></li>` : '');
     const alertes = [
-      alerta(pendentsValidar.length, "empresa(es) pendents de validar l'alta", 'usuaris'),
+      alerta(pendentsValidar.length, "compte(s) d'empresa o d'alumnat pendent(s) de validar l'alta", 'usuaris'),
       alerta(ofertesPerValidar.length, 'oferta(es) pendent(s) de validar', 'ofertes'),
       alerta(acceptadesSensePractica.length, 'candidatura(es) seleccionada(es) sense acord creat (obre l\'oferta)', 'ofertes'),
       alerta(senseSeg.length, 'pràctica(es) sense seguiment fa més de 30 dies', 'seguiment'),
@@ -243,6 +243,8 @@ window.Vistes = window.Vistes || {};
         { clave: 'hores', titulo: 'Hores', html: (p) => C.progreso(U.num(p.hores_fetes), U.num(p.hores_totals)), texto: (p) => `${p.hores_fetes}/${p.hores_totals}` },
         { clave: 'tutor_empresa_id', titulo: "Tutor/a d'empresa", texto: (p) => D.nomTutor(p.tutor_empresa_id) },
         { clave: 'tutor_centre_id', titulo: 'Tutor/a del centre', texto: (p) => D.nomTutor(p.tutor_centre_id) },
+        { clave: 'calendari', titulo: 'Calendari', orden: false, html: (p) => `${V.chipCalendari(p.id)}<br><a href="#/calendari/${p.id}">Obre el calendari</a>`, texto: (p) => (V.calendariDe(p.id) || {}).estat || '' },
+        { clave: 'docs', titulo: 'Documentació', orden: false, html: (p) => V.resumDocumentacio(p), exportar: false },
       ],
     });
   };
@@ -255,7 +257,8 @@ window.Vistes = window.Vistes || {};
     const mail = (m) => (m ? `<a href="mailto:${esc(m)}">${esc(m)}</a>` : '');
     el.innerHTML = `
       ${pendent ? `<div class="nota nota-aviso"><strong>Accés pendent de validació.</strong> Coordinació revisarà la vostra sol·licitud i us avisarà.</div>` : ''}
-      <p class="tenue">Aquestes són les dades que ens vau enviar amb el formulari d'empreses. Si cal canviar-ne alguna, contacteu amb coordinació de pràctiques.</p>
+      <p class="tenue">Aquestes són les dades de la vostra empresa (pestanya import_empresa del centre). Les podeu modificar aquí mateix; el CIF/NIF només el pot canviar coordinació.</p>
+      <p class="acciones"><button type="button" class="boton" id="b-dades">Edita les dades</button>${pendent ? '' : ' <button type="button" class="boton secundario" id="b-tutor">+ Afegeix tutor/a</button>'}</p>
       <div class="rejilla-2">
         ${C.tarjeta("Dades de l'empresa", C.ficha([
           ['Nom', esc(e.nom)], ['CIF/NIF', esc(e.cif)], ['Tipus', esc(e.tipus)],
@@ -265,7 +268,11 @@ window.Vistes = window.Vistes || {};
           ['Tutor/a', esc([e.tutor_nom, e.tutor_carrec].filter(Boolean).join(' · ')) + (e.tutor_email ? `<br>${mail(e.tutor_email)}` : '')],
           ['Observacions', esc(e.observacions)],
         ]))}
-        ${pendent ? '' : C.tarjeta("Tutors d'empresa", `${tutors.length ? `<ul class="lista">${tutors.map((t) => `<li><strong>${esc(t.nom)}</strong> <small class="tenue">${esc([t.email, t.telefon].filter(Boolean).join(' · '))}</small></li>`).join('')}</ul>` : '<p class="tenue">No hi ha tutors registrats.</p>'}`)}
+        ${pendent ? '' : C.tarjeta("Tutors d'empresa", `${tutors.length ? `<ul class="lista">${tutors.map((t) => `<li><strong>${esc(t.nom)}</strong> <small class="tenue">${esc([t.email, t.telefon].filter(Boolean).join(' · '))}</small> <button type="button" class="enlace-boton" data-tutor="${esc(t.id)}">Edita</button></li>`).join('')}</ul>` : '<p class="tenue">No hi ha tutors registrats.</p>'}`)}
       </div>`;
+    el.querySelector('#b-dades').onclick = () => V.formDadesEmpresa(e);
+    const bt = el.querySelector('#b-tutor');
+    if (bt) bt.onclick = () => V.formTutorImport(e);
+    el.querySelectorAll('[data-tutor]').forEach((b) => { b.onclick = () => V.formTutorImport(e, D.perId('Tutors', b.dataset.tutor)); });
   };
 })();

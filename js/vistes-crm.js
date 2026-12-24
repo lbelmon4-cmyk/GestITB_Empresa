@@ -225,7 +225,7 @@ window.Vistes = window.Vistes || {};
   const mail = (m) => (m ? `<a href="mailto:${esc(m)}">${esc(m)}</a>` : '');
   V.empreses = (el) => {
     const empreses = D.taula('Empreses');
-    el.innerHTML = `<p class="tenue">Empreses de la pestanya <strong>import_empresa</strong> (formulari d'empreses). Les dades només es consulten; el seguiment del CRM es porta a la fitxa de cada empresa.</p><div id="t-empreses"></div>`;
+    el.innerHTML = `<p class="tenue">Empreses de la pestanya <strong>import_empresa</strong>. Les altes i els canvis de dades des del portal s'hi desen; el seguiment del CRM es porta a la fitxa de cada empresa.</p><div id="t-empreses"></div>`;
     C.tabla(el.querySelector('#t-empreses'), {
       id: 'empreses',
       filas: empreses,
@@ -257,6 +257,8 @@ window.Vistes = window.Vistes || {};
       ],
     });
   };
+
+  V.empreses.acciones = () => [{ texto: '+ Nova empresa', accion: () => V.formDadesEmpresa() }];
 
   // ---------- Empreses que acullen alumnat ----------
   let ambPendents = false;
@@ -326,6 +328,7 @@ window.Vistes = window.Vistes || {};
         <div class="acciones">
           <button type="button" class="boton secundario" id="b-oferta">+ Publica oferta</button>
           <button type="button" class="boton secundario" id="b-contacte">Registra contacte</button>
+          <button type="button" class="boton secundario" id="b-dades">Edita les dades</button>
           <button type="button" class="boton" id="b-edita">Seguiment CRM</button>
         </div>
       </div>
@@ -368,9 +371,16 @@ window.Vistes = window.Vistes || {};
     el.querySelector('#b-edita').onclick = () => formEmpresa(e);
     el.querySelector('#b-contacte').onclick = () => formInteraccio(e);
     el.querySelector('#b-contacte2').onclick = () => formInteraccio(e);
-    el.querySelector('#b-tutor').onclick = () => formTutorEmpresa(e);
+    el.querySelector('#b-tutor').onclick = () => (e._origen === 'institut' ? V.formTutorImport(e) : formTutorEmpresa(e));
+    el.querySelector('#b-dades').onclick = () => V.formDadesEmpresa(e);
     el.querySelector('#b-oferta').onclick = () => V.formOferta(null, { empresa_id: e.id });
     el.querySelectorAll('[data-interaccio]').forEach((b) => { b.onclick = () => formInteraccio(e, D.perId('Interaccions', b.dataset.interaccio)); });
-    el.querySelectorAll('[data-tutor]').forEach((b) => { b.onclick = (ev) => { ev.preventDefault(); formTutorEmpresa(e, D.perId('Tutors', b.dataset.tutor)); }; });
+    el.querySelectorAll('[data-tutor]').forEach((b) => {
+      b.onclick = (ev) => {
+        ev.preventDefault();
+        const t = D.perId('Tutors', b.dataset.tutor);
+        if (t._origen === 'import_empresa') V.formTutorImport(e, t); else formTutorEmpresa(e, t);
+      };
+    });
   };
 })();

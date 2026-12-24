@@ -13,9 +13,21 @@
  * El tutor/a d'empresa no entra al portal: és una dada de l'acord (secció tutor/a d'import_empresa).
  */
 var Regles = (function () {
-  var TAULES = ['Empreses', 'Interaccions', 'Alumnes', 'Tutors', 'Practiques', 'Seguiments', 'Documents', 'Ofertes', 'Candidatures', 'Usuaris', 'Cicles'];
-  var PREFIXOS = { Empreses: 'E', Interaccions: 'I', Alumnes: 'A', Tutors: 'T', Practiques: 'P', Seguiments: 'S', Documents: 'D', Ofertes: 'O', Candidatures: 'C', Usuaris: 'U' };
-  var AMPLADES = { Empreses: 2, Alumnes: 3, Practiques: 3, Tutors: 2, Ofertes: 3, Usuaris: 3, Interaccions: 4, Seguiments: 4, Documents: 4, Candidatures: 4 };
+  var TAULES = ['Empreses', 'Interaccions', 'Alumnes', 'Tutors', 'Practiques', 'Seguiments', 'Documents', 'Ofertes', 'Candidatures', 'Usuaris', 'Cicles',
+    'Festius', 'Calendaris'];
+  var PREFIXOS = { Empreses: 'E', Interaccions: 'I', Alumnes: 'A', Tutors: 'T', Practiques: 'P', Seguiments: 'S', Documents: 'D', Ofertes: 'O', Candidatures: 'C', Usuaris: 'U',
+    Festius: 'F', Calendaris: 'K' };
+  var AMPLADES = { Empreses: 2, Alumnes: 3, Practiques: 3, Tutors: 2, Ofertes: 3, Usuaris: 3, Interaccions: 4, Seguiments: 4, Documents: 4, Candidatures: 4, Festius: 3, Calendaris: 3 };
+  var CODIS_CICLE = ['SMX', 'ASIX', 'DAM', 'DAMV', 'A3D', 'DAW'];
+  // Dies del calendari escolar que no es treballa
+  var TIPUS_FESTIU = ['Festiu', 'Vacances', 'Festiu no laboral'];
+  // Hores per dia que es poden triar al calendari de l'acord
+  var HORES_DIA = [4, 5, 8];
+  // Hores totals per defecte segons la modalitat (es poden canviar a cada acord)
+  var HORES_PER_DEFECTE = { 'Dual General': 515, 'Dual Intensiva': 1000 };
+  // Camps del formulari de l'alumnat (form_alumnat) i de l'empresa (import_empresa): vénen de Llibre
+  var campsFormulari = function () { return Llibre.FORM_CAMPS; };
+  var campsEmpresa = function () { return Llibre.CAMPS_EMPRESA_IMPORT; };
 
   var ESTATS_CANDIDATURA = ['Presentada', 'En procés', 'Entrevista', 'Finalista', 'Seleccionat/da', 'Rebutjada'];
   var ESTATS_CANDIDATURA_TANCATS = ['Seleccionat/da', 'Rebutjada'];
@@ -61,6 +73,24 @@ var Regles = (function () {
     return o;
   }
   function copia(o) { return JSON.parse(JSON.stringify(o)); }
+  function slug(v) {
+    return norm(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+  }
+  function clauCif(v) { return text(v).toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+  function correuValid(e) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text(e).trim()); }
+  function esData(v) { return /^\d{4}-\d{2}-\d{2}$/.test(text(v)); }
+
+  /** Dies del calendari d'un acord: «2027-03-01=5;2027-03-02=5» -> [{data, hores}] ordenats. */
+  function diesCalendari(txt) {
+    return text(txt).split(';').map(function (x) {
+      var p = x.split('=');
+      return { data: text(p[0]).trim(), hores: Number(p[1]) || 0 };
+    }).filter(function (d) { return esData(d.data) && d.hores > 0; }).sort(function (a, b) { return a.data < b.data ? -1 : 1; });
+  }
+  function resumCalendari(txt) {
+    var d = diesCalendari(txt);
+    return { dies: d.length, hores: d.reduce(function (s, x) { return s + x.hores; }, 0), inici: d.length ? d[0].data : '', fi: d.length ? d[d.length - 1].data : '' };
+  }
 
   function ciclesOferta(o) { return text(o.cicles).split(/[;,]/).map(function (c) { return c.trim().toUpperCase(); }).filter(Boolean); }
   function ofertaPerCicle(o, cicle) {
@@ -107,9 +137,11 @@ var Regles = (function () {
     v.Cicles = tot.Cicles || [];
     var ids = function (llista, camp) { var s = {}; llista.forEach(function (f) { s[f[camp]] = true; }); return s; };
 
+    v.Festius = tot.Festius || [];
     if (u.rol === 'alumne') {
       var jo = perId(tot.Alumnes, u.ref_id);
       if (!jo) return v;
+      if (u.pendent) { v.Alumnes = [jo]; return v; } // fins que coordinació validi l'alta només veu les seves dades
       v.Alumnes = [jo];
       v.Candidatures = tot.Candidatures.filter(function (c) { return c.alumne_id === jo.id; })
         .map(function (c) { return triar(c, CAMPS_CANDIDATURA_PER_ALUMNE); });
@@ -120,6 +152,7 @@ var Regles = (function () {
       v.Practiques = tot.Practiques.filter(function (p) { return p.alumne_id === jo.id; });
       var pIds = ids(v.Practiques, 'id');
       v.Documents = tot.Documents.filter(function (d) { return pIds[d.practica_id]; });
+      v.Calendaris = (tot.Calendaris || []).filter(function (c) { return pIds[c.practica_id]; });
       var eIds = ids(v.Ofertes.concat(v.Practiques), 'empresa_id');
       v.Empreses = tot.Empreses.filter(function (e) { return eIds[e.id]; }).map(function (e) { return triar(e, CAMPS_EMPRESA_PUBLICS); });
       var tIds = {}; tIds[jo.tutor_centre_id] = true;
@@ -139,6 +172,7 @@ var Regles = (function () {
       v.Practiques = tot.Practiques.filter(function (p) { return p.empresa_id === emp.id; });
       var pIds2 = ids(v.Practiques, 'id');
       v.Documents = tot.Documents.filter(function (d) { return pIds2[d.practica_id]; });
+      v.Calendaris = (tot.Calendaris || []).filter(function (c) { return pIds2[c.practica_id]; });
       var aIds = ids(v.Candidatures.concat(v.Practiques), 'alumne_id');
       v.Alumnes = tot.Alumnes.filter(function (a) { return aIds[a.id]; }).map(function (a) { return triar(a, CAMPS_ALUMNE_PER_EMPRESA); });
       var tc = ids(v.Practiques, 'tutor_centre_id');
@@ -157,6 +191,7 @@ var Regles = (function () {
       var pIds3 = ids(v.Practiques, 'id');
       v.Seguiments = tot.Seguiments.filter(function (s) { return pIds3[s.practica_id]; });
       v.Documents = tot.Documents.filter(function (d) { return pIds3[d.practica_id]; });
+      v.Calendaris = (tot.Calendaris || []).filter(function (c) { return pIds3[c.practica_id]; });
       // Candidatures del seu alumnat i de les ofertes de la seva empresa (només lectura, sense notes internes)
       v.Candidatures = tot.Candidatures.filter(function (c) {
         var o = perId(tot.Ofertes, c.oferta_id);
@@ -220,13 +255,31 @@ var Regles = (function () {
     Object.keys(fila).forEach(function (k) { if (k.charAt(0) === '_') delete fila[k]; }); // camps interns (fila de l'Excel...)
     if (taula === 'Usuaris') { fila = copia(fila); delete fila.contrasenya; delete fila.te_contrasenya; } // la contrasenya només es canvia amb autoritzarContrasenya
     var aplicar = function (camps) { camps.forEach(function (c) { if (fila[c] !== undefined) base[c] = text(fila[c]); }); return base; };
+    var algun = function (camps) { return camps.some(function (c) { return fila[c] !== undefined; }); };
+
+    if (taula === 'Calendaris') {
+      if (u.pendent) throw error('El teu compte està pendent de validació per part de coordinació');
+      return desarCalendari(tot, u, existent, fila);
+    }
 
     if (u.rol === 'admin' && !u.pendent) {
-      // De l'alumnat existent, el portal no modifica nom, correu, grup, RAs no superats, nota ni faltes
       if (taula === 'Alumnes') {
-        // L'alumnat no es modifica des del portal: només el seguiment mensual (la resta es fa creant l'acord)
-        if (!existent) throw error("L'alumnat no es dona d'alta des del portal: s'afegeix al full de coordinació");
-        Object.keys(fila).forEach(function (k) { if (k !== 'id' && CAMPS_SEGUIMENT_MENSUAL.indexOf(k) === -1) delete fila[k]; });
+        // Alta: es crea la fila a la pestanya del cicle i la resposta a form_alumnat
+        if (!existent) return nouAlumne(tot, fila);
+        // De l'alumnat existent, el portal no modifica nom, correu, grup, RAs no superats, nota ni faltes:
+        // només el formulari (form_alumnat), el seguiment mensual i l'alta a sBID
+        var permesos = ['id', 'alta_sbid', 'cv_url', 'observacions'].concat(CAMPS_SEGUIMENT_MENSUAL, campsFormulari());
+        Object.keys(fila).forEach(function (k) { if (permesos.indexOf(k) === -1) delete fila[k]; });
+        if (algun(campsFormulari())) base._formulari = true;
+      }
+      if (taula === 'Empreses') {
+        if (!existent) return novaEmpresa(tot, fila);
+        delete fila.cif; // el CIF/NIF agrupa les files de l'empresa a import_empresa
+        if (algun(campsEmpresa())) base._dadesEmpresa = true;
+      }
+      if (taula === 'Festius') {
+        if (!esData(fila.data || base.data)) throw error('Indica la data');
+        if (TIPUS_FESTIU.indexOf(fila.tipus || base.tipus) === -1) throw error('Tria el tipus de dia');
       }
       Object.keys(fila).forEach(function (k) { base[k] = text(fila[k]); });
       if (taula === 'Candidatures') { validarCandidatura(base); base.data_actualitzacio = avuiIso(); }
@@ -250,7 +303,11 @@ var Regles = (function () {
         return { oferta_id: oferta.id, alumne_id: jo.id, data: avuiIso(), estat: 'Presentada', missatge: text(fila.missatge), notes_empresa: '',
           entrevista_data: '', entrevista_lloc: '', motiu_rebuig: '', data_actualitzacio: avuiIso() };
       }
-      if (taula === 'Alumnes' && existent && existent.id === jo.id) return aplicar(['cv_url']);
+      if (taula === 'Alumnes' && existent && existent.id === jo.id) {
+        // Pot modificar el seu formulari (form_alumnat) i el CV
+        if (algun(campsFormulari())) base._formulari = true;
+        return aplicar(['cv_url'].concat(campsFormulari()));
+      }
       throw error('No tens permís per fer aquesta acció');
     }
 
@@ -269,6 +326,12 @@ var Regles = (function () {
         base.empresa_id = emp.id;
         if (ESTATS_OFERTA_EMPRESA.indexOf(base.estat) === -1) base.estat = 'Pendent de validar';
         validarOferta(base);
+        return base;
+      }
+      if (taula === 'Empreses' && existent && existent.id === emp.id) {
+        // Les seves dades d'import_empresa (el CIF/NIF no: és el que agrupa les seves files)
+        aplicar(campsEmpresa().filter(function (c) { return c !== 'cif'; }));
+        base._dadesEmpresa = true;
         return base;
       }
       if (taula === 'Candidatures' && existent) {
@@ -297,13 +360,22 @@ var Regles = (function () {
         return p.tutor_empresa_id === u.ref_id || p.tutor_centre_id === u.ref_id || (al && al.tutor_centre_id === u.ref_id);
       };
       if (taula === 'Practiques' && existent && esMeva(existent)) {
-        var h = Number(fila.hores_fetes);
-        var max = Number(existent.hores_totals || 0);
-        if (isNaN(h) || h < 0 || (max && h > max)) throw error('Les hores fetes han de ser entre 0 i ' + (max || 'el total'));
-        base.hores_fetes = String(h);
+        if (fila.hores_fetes !== undefined) {
+          var h = Number(fila.hores_fetes);
+          var max = Number(existent.hores_totals || 0);
+          if (isNaN(h) || h < 0 || (max && h > max)) throw error('Les hores fetes han de ser entre 0 i ' + (max || 'el total'));
+          base.hores_fetes = String(h);
+        }
+        // Control de les signatures dels REF 05 i REF 06
+        Llibre.CAMPS_SIGNATURES.forEach(function (c) {
+          if (fila[c] === undefined) return;
+          if (text(fila[c]) && !esData(fila[c])) throw error('La signatura ha de ser una data');
+          base[c] = text(fila[c]);
+        });
         return base;
       }
-      if (taula === 'Alumnes' && existent && existent.tutor_centre_id === u.ref_id) {
+      if (taula === 'Alumnes' && existent && (existent.tutor_centre_id === u.ref_id || tot.Practiques.some(function (p) { return p.alumne_id === existent.id && esMeva(p); }))) {
+        if (fila.alta_sbid !== undefined) base.alta_sbid = fila.alta_sbid === 'Sí' ? 'Sí' : 'No';
         // Seguiment mensual de la pestanya del cicle (F fet, P pendent, A avisat)
         CAMPS_SEGUIMENT_MENSUAL.forEach(function (c) {
           if (fila[c] === undefined) return;
@@ -324,6 +396,105 @@ var Regles = (function () {
       throw error('No tens permís per fer aquesta acció');
     }
     throw error('No tens permís per fer aquesta acció');
+  }
+
+  /** Alumne/a nou: fila a la pestanya del seu cicle (Estat «Pendent») i resposta a form_alumnat. */
+  function nouAlumne(tot, dades) {
+    var email = norm(dades.email);
+    if (!correuValid(email)) throw error('Escriu el correu electrònic de l\'alumne/a');
+    var nom = text(dades.form_nom || dades.nom).trim(), cognoms = text(dades.form_cognoms || dades.cognoms).trim();
+    if (!nom) throw error("Escriu el nom de l'alumne/a");
+    var cicle = text(dades.cicle).toUpperCase();
+    if (CODIS_CICLE.indexOf(cicle) === -1) throw error('Tria el cicle');
+    if ((tot.Alumnes || []).some(function (a) { return norm(a.email) === email; })) throw error('Ja hi ha un alumne/a amb aquest correu');
+    var a = { id: 'A-' + slug(email), nom: (nom + ' ' + cognoms).trim(), email: email, cicle: cicle, grup: text(dades.grup).trim(),
+      formulari: email, modalitat: 'Pendent', _formulari: true };
+    campsFormulari().forEach(function (k) { if (dades[k] !== undefined) a[k] = text(dades[k]); });
+    a.form_nom = nom; a.form_cognoms = cognoms;
+    return a;
+  }
+
+  /** Empresa nova: una fila a import_empresa (amb el primer tutor/a). */
+  function novaEmpresa(tot, dades) {
+    var cif = clauCif(dades.cif);
+    if (!cif) throw error("Indica el CIF/NIF de l'empresa");
+    if (!text(dades.nom).trim()) throw error("Indica el nom de l'empresa");
+    if ((tot.Empreses || []).some(function (e) { return clauCif(e.cif) === cif; })) throw error('Ja hi ha una empresa amb aquest CIF/NIF');
+    var e = { id: 'E-' + cif.toLowerCase(), _dadesEmpresa: true };
+    campsEmpresa().concat(Llibre.CAMPS_TUTOR_IMPORT).forEach(function (k) { if (dades[k] !== undefined) e[k] = text(dades[k]).trim(); });
+    if (e.tutor_email) e.tutor_email = norm(e.tutor_email);
+    ['etapa_crm', 'origen', 'sector', 'web'].forEach(function (k) { if (dades[k] !== undefined) e[k] = text(dades[k]); });
+    return e;
+  }
+
+  /**
+   * Calendari d'un acord. El preparen l'empresa i l'institut (admin o tutor/a de l'institut) i l'accepten tots dos;
+   * un cop acceptat queda bloquejat. Qualsevol canvi treu les acceptacions.
+   */
+  function desarCalendari(tot, u, existent, fila) {
+    var p = perId(tot.Practiques || [], fila.practica_id || (existent && existent.practica_id));
+    if (!p) throw error("No s'ha trobat l'acord");
+    var al = perId(tot.Alumnes || [], p.alumne_id);
+    var esMeu = (u.rol === 'admin' && !u.pendent) || (u.rol === 'empresa' && p.empresa_id === u.ref_id)
+      || (u.rol === 'tutor_centre' && (p.tutor_centre_id === u.ref_id || (al && al.tutor_centre_id === u.ref_id)));
+    if (!esMeu) throw error("No pots modificar el calendari d'aquest acord");
+    existent = existent || (tot.Calendaris || []).filter(function (c) { return c.practica_id === p.id; })[0] || null;
+    if (existent && existent.estat === 'Acceptat') throw error("El calendari ja està acceptat per l'empresa i l'institut i no es pot modificar");
+    var part = u.rol === 'empresa' ? 'empresa' : 'institut';
+    var c = existent ? copia(existent) : { id: 'K-' + p.id, practica_id: p.id, estat: 'Esborrany', acceptat_empresa: '', acceptat_institut: '' };
+    var canviat = false;
+    ['hores_totals', 'hores_dia', 'dies_setmana', 'dies'].forEach(function (k) {
+      if (fila[k] !== undefined && text(fila[k]) !== text(c[k])) { c[k] = text(fila[k]); canviat = true; }
+    });
+    if (!existent && !canviat) throw error('El calendari no té cap dia');
+    diesCalendari(c.dies).forEach(function (d) { if (d.hores > 12) throw error('Un dia no pot tenir més de 12 hores'); });
+    if (text(c.hores_totals) && !(Number(c.hores_totals) > 0)) throw error('Les hores totals han de ser un número');
+    if (canviat) { c.acceptat_empresa = ''; c.acceptat_institut = ''; }
+    var r = resumCalendari(c.dies);
+    c.data_inici = r.inici; c.data_fi = r.fi; c.hores_planificades = String(r.hores); c.total_dies = String(r.dies);
+    if (fila.accepta === 'Sí') {
+      if (!r.dies) throw error('El calendari no té cap dia');
+      c['acceptat_' + part] = avuiIso();
+    } else if (fila.accepta === 'No') c['acceptat_' + part] = '';
+    c.estat = c.acceptat_empresa && c.acceptat_institut ? 'Acceptat' : (c.acceptat_empresa || c.acceptat_institut ? 'Proposat' : 'Esborrany');
+    c.data_actualitzacio = avuiIso();
+    return c;
+  }
+
+  /** Correu a l'alumne/a i a l'empresa quan es crea un acord. */
+  function correuNouAcord(tot, p, urlPortal) {
+    var al = perId(tot.Alumnes || [], p.alumne_id) || {};
+    var emp = perId(tot.Empreses || [], p.empresa_id) || {};
+    var te = perId(tot.Tutors || [], p.tutor_empresa_id) || {};
+    var tc = perId(tot.Tutors || [], p.tutor_centre_id) || {};
+    var destinataris = [al.email, emp.email, te.email].map(norm).filter(function (e, i, l) { return correuValid(e) && l.indexOf(e) === i; });
+    var assumpte = 'Acord de pràctiques: ' + (al.nom || '') + ' a ' + (emp.nom || '');
+    var cos = [
+      'Hola,', '',
+      "S'ha creat l'acord de pràctiques:", '',
+      '  Alumne/a: ' + (al.nom || '—') + (al.cicle ? ' (' + al.cicle + ')' : ''),
+      '  Empresa: ' + (emp.nom || '—'),
+      "  Tutor/a de l'institut: " + (tc.nom || '—') + (tc.email ? ' · ' + tc.email : ''),
+      "  Tutor/a d'empresa: " + (te.nom || '—') + (te.email ? ' · ' + te.email : ''),
+      '  Modalitat: ' + (p.modalitat || '—'),
+      '  Dates previstes: del ' + (p.data_inici || '—') + ' al ' + (p.data_fi || '—'), '',
+      "El següent pas és preparar el calendari de l'acord entre l'empresa i l'institut" + (urlPortal ? ' des del portal: ' + urlPortal : ' des del portal.'), '',
+      'Coordinació de pràctiques',
+    ].join('\n');
+    return { destinataris: destinataris, assumpte: assumpte, cos: cos };
+  }
+
+  /**
+   * Un alumne/a es dona d'alta des del portal: omple el formulari i tria el cicle.
+   * Es crea la seva fila al cicle, la resposta a form_alumnat i l'usuari (Pendent fins que coordinació el valida).
+   */
+  function registrarAlumne(tot, email, dades) {
+    email = norm(email);
+    if (resoldreUsuari(tot, email).rol !== 'sense_registre') throw error('Aquest correu ja està registrat al portal');
+    var falten = Llibre.FORM_OBLIGATORIS.filter(function (k) { return !text(dades[k]).trim(); });
+    if (falten.length) throw error('Omple tots els camps obligatoris del formulari');
+    var a = nouAlumne(tot, Object.assign({}, dades, { email: email }));
+    return { alumne: a, usuari: { id: nouId(tot, 'Usuaris'), email: email, rol: 'alumne', ref_id: a.id, nom: a.nom, estat: 'Pendent', data_alta: avuiIso() } };
   }
 
   function autoritzarEsborrar(tot, u, taula, id) {
@@ -357,12 +528,19 @@ var Regles = (function () {
     var cif = clau(dades.cif);
     if (!cif) throw error("Indica el CIF/NIF de l'empresa");
     var empresa = (tot.Empreses || []).filter(function (e) { return e._origen === 'institut' && clau(e.cif) === cif; })[0];
-    if (!empresa) throw error("No trobem cap empresa amb aquest CIF/NIF. Primer cal omplir el formulari d'empreses; quan coordinació el tingui, podreu demanar l'accés.");
+    var nova = null;
+    if (!empresa) {
+      // Empresa nova: es dona d'alta a import_empresa amb les dades del formulari del portal
+      if (!text(dades.nom).trim()) throw error("Aquest CIF/NIF no és al portal: omple les dades de l'empresa per donar-la d'alta");
+      nova = novaEmpresa(tot, Object.assign({}, dades, { etapa_crm: 'Interessada', origen: 'Alta des del portal' }));
+      if (!nova.email) nova.email = email;
+      empresa = nova;
+    }
     if ((tot.Usuaris || []).some(function (x) { return x.rol === 'empresa' && x.ref_id === empresa.id && x.estat !== 'Bloquejat'; })) {
       throw error("Aquesta empresa ja té un compte al portal. Contacteu amb coordinació si necessiteu un altre accés.");
     }
     var nom = text(dades.contacte).trim();
-    return { usuari: { id: nouId(tot, 'Usuaris'), email: email, rol: 'empresa', ref_id: empresa.id, nom: empresa.nom + (nom ? ' (' + nom + ')' : ''), estat: 'Pendent', data_alta: avuiIso() } };
+    return { empresa: nova, usuari: { id: nouId(tot, 'Usuaris'), email: email, rol: 'empresa', ref_id: empresa.id, nom: empresa.nom + (nom ? ' (' + nom + ')' : ''), estat: 'Pendent', data_alta: avuiIso() } };
   }
 
   // ---------- Contrasenyes ----------
@@ -442,6 +620,8 @@ var Regles = (function () {
   return {
     TAULES: TAULES, ROLS: ROLS, ESTATS_CANDIDATURA: ESTATS_CANDIDATURA, ESTATS_CANDIDATURA_TANCATS: ESTATS_CANDIDATURA_TANCATS,
     ESTATS_CANDIDATURA_EMPRESA: ESTATS_CANDIDATURA_EMPRESA, ESTATS_OFERTA_EMPRESA: ESTATS_OFERTA_EMPRESA,
+    TIPUS_FESTIU: TIPUS_FESTIU, HORES_DIA: HORES_DIA, HORES_PER_DEFECTE: HORES_PER_DEFECTE, CODIS_CICLE: CODIS_CICLE,
+    diesCalendari: diesCalendari, resumCalendari: resumCalendari, correuNouAcord: correuNouAcord, registrarAlumne: registrarAlumne,
     ESTATS_OFERTA: ESTATS_OFERTA, nouId: nouId, resoldreUsuari: resoldreUsuari, vistaDades: vistaDades,
     autoritzarDesar: autoritzarDesar, autoritzarEsborrar: autoritzarEsborrar, registrarEmpresa: registrarEmpresa,
     usuariAmbContrasenya: usuariAmbContrasenya, textHash: textHash, formatContrasenya: formatContrasenya,

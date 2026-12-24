@@ -455,6 +455,23 @@ def a_data(v):
     return date.fromisoformat(v) if v else None
 
 
+def festius_mostra():
+    """Calendari escolar de mostra (curs 2026-2027): festius, vacances i dies de lliure disposició."""
+    dies = [("2026-10-12", "Festiu", "Festa nacional d'Espanya"), ("2026-12-07", "Festiu no laboral", "Dia de lliure disposició"),
+            ("2026-12-08", "Festiu", "La Immaculada"), ("2026-12-25", "Festiu", "Nadal"), ("2027-01-01", "Festiu", "Cap d'any"),
+            ("2027-01-06", "Festiu", "Reis"), ("2027-02-08", "Festiu no laboral", "Dia de lliure disposició"),
+            ("2027-03-29", "Festiu", "Dilluns de Pasqua"), ("2027-05-17", "Festiu", "Segona Pasqua (festa local)"),
+            ("2027-06-24", "Festiu", "Sant Joan")]
+    for inici, fi, nom in [("2026-12-21", "2027-01-07", "Vacances de Nadal"), ("2027-03-22", "2027-03-26", "Vacances de Setmana Santa")]:
+        d = date.fromisoformat(inici)
+        while d <= date.fromisoformat(fi):
+            if d.weekday() < 5 and iso(d) not in [x[0] for x in dies]:
+                dies.append((iso(d), "Vacances", nom))
+            d += timedelta(days=1)
+    dies.sort()
+    return [{"id": f"F{k:03d}", "data": d, "tipus": t, "descripcio": n} for k, (d, t, n) in enumerate(dies, 1)]
+
+
 def full_simple(wb, nom, files, cols):
     ws = wb.create_sheet(nom)
     ws.append(cols)
@@ -640,8 +657,40 @@ def exportar_format_institut(t, tutor_demo):
     full_simple(wb, "Interaccions", t["Interaccions"], list(t["Interaccions"][0]))
     full_simple(wb, "Seguiments", t["Seguiments"], list(t["Seguiments"][0]))
     full_simple(wb, "Portal_Empreses", t["Empreses"], camps_crm)
+    # Seguiment de l'acord: signatures del REF 05 i REF 06 (alumne, empresa i institut)
+    signatures = ["ref05_alumne", "ref05_empresa", "ref05_institut", "ref06_alumne", "ref06_empresa", "ref06_institut"]
+    ordre = sorted(t["Practiques"], key=lambda p: p["data_inici"])
+    for k, p in enumerate(ordre):
+        n = 6 if k < 2 else (3 if k < 4 else 0)
+        for j, camp in enumerate(signatures):
+            p[camp] = iso(date.fromisoformat(p["data_inici"]) + timedelta(days=j)) if j < n and p["data_inici"] <= iso(AVUI) else ""
     full_simple(wb, "Portal_Practiques", [dict(p, id=id_practica[p["id"]]) for p in t["Practiques"]],
-                ["id", "hores_totals", "hores_fetes", "horari", "presencialitat", "nota_empresa", "nota_final"])
+                ["id", "hores_totals", "hores_fetes", "horari", "presencialitat", "nota_empresa", "nota_final"] + signatures)
+
+    # Calendari escolar (mostra, curs 2026-2027): dies sense pràctiques
+    festius = festius_mostra()
+    full_simple(wb, "Festius", festius, ["id", "data", "tipus", "descripcio"])
+    # Calendaris de dos acords que encara no han començat: un per acceptar (l'empresa ja l'ha acceptat) i un en preparació
+    dies_lliures = {f["data"] for f in festius}
+    futurs = [p for p in ordre if p["data_inici"] > iso(AVUI)][:2]
+    calendaris = []
+    for k, p in enumerate(futurs):
+        hores_dia, total = 5, (515 if "General" in p["modalitat"] else 1000)
+        d, acumulat, dies = date.fromisoformat(p["data_inici"]), 0, []
+        while acumulat < total:
+            if d.weekday() < 5 and iso(d) not in dies_lliures:
+                dies.append(f"{iso(d)}={hores_dia}")
+                acumulat += hores_dia
+            d += timedelta(days=1)
+        calendaris.append({
+            "id": "K-" + id_practica[p["id"]], "practica_id": id_practica[p["id"]], "estat": "Proposat" if k == 0 else "Esborrany",
+            "hores_totals": total, "hores_dia": hores_dia, "dies_setmana": "1;2;3;4;5", "dies": ";".join(dies),
+            "data_inici": dies[0].split("=")[0], "data_fi": dies[-1].split("=")[0], "hores_planificades": acumulat, "total_dies": len(dies),
+            "acceptat_empresa": iso(AVUI) if k == 0 else "", "acceptat_institut": "", "data_actualitzacio": iso(AVUI),
+        })
+    full_simple(wb, "Calendaris", calendaris, ["id", "practica_id", "estat", "hores_totals", "hores_dia", "dies_setmana", "dies",
+                                              "data_inici", "data_fi", "hores_planificades", "total_dies", "acceptat_empresa",
+                                              "acceptat_institut", "data_actualitzacio"])
     full_simple(wb, "Portal_Alumnes", [a for a in t["Alumnes"] if a["observacions"]], ["id", "cv_url", "observacions", "curs"])
     desti = ARREL / "data" / "GestITB_Practiques.xlsx"
     wb.save(desti)
