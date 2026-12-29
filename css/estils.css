@@ -368,3 +368,5 @@ button.dia:hover { outline: 2px solid var(--info); outline-offset: 1px; }
 .seguiment-acord .fila-control { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; }
 .seguiment-acord .fila-control > strong { min-width: 9rem; }
 .seguiment-acord .nota { margin: .3rem 0 0; }
+/* Vacances o festiu propi d'un acord (no del calendari escolar) */
+.dia.dia-propi, .dia-mostra.dia-propi { box-shadow: inset 0 0 0 2px #1d1d1f; }

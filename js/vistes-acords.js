@@ -142,24 +142,17 @@ window.Vistes = window.Vistes || {};
       { clave: 'guia_proteccio', titulo: 'Has llegit la guia de protecció de dades de students.itb.cat?', tipo: 'select', opciones: ["L'he llegida"], requerido: req('guia_proteccio'), completo: true },
     ];
   };
-  V.campsAltaAlumne = () => campsFormulari({ cicle: true });
+  V.campsAltaAlumne = () => campsFormulari({});
 
-  /** Alta d'alumne/a (admin) o modificació del formulari (admin o el mateix alumne/a). */
+  /** Omplir o modificar el formulari (form_alumnat) d'un alumne/a de les pestanyes dels cicles (admin o el mateix alumne/a). */
   V.formAlumne = (a) => {
-    const nou = !a;
     C.formulario({
-      titulo: nou ? 'Nou alumne/a' : `Formulari de ${D.nomAlumne(a)}`,
-      intro: nou
-        ? "Es crea la fila de l'alumne/a a la pestanya del seu cicle (amb l'estat «Pendent») i la seva resposta a <strong>form_alumnat</strong>."
-        : `Es desa a la pestanya <strong>form_alumnat</strong> (resposta de ${esc(a.email)}). El nom, el correu i el grup de la pestanya del cicle no es canvien.`,
-      valores: a || {},
-      campos: nou ? [{ clave: 'email', titulo: "Correu de l'ITB", tipo: 'email', requerido: true, completo: true }, ...campsFormulari({ cicle: true })] : campsFormulari({}),
-      textoGuardar: nou ? "Dona d'alta l'alumne/a" : 'Desa el formulari',
-      alGuardar: async (v) => {
-        const desat = await D.desar('Alumnes', nou ? v : { id: a.id, ...v });
-        C.aviso(nou ? "Alumne/a donat d'alta" : 'Formulari desat');
-        if (nou && desat && desat.id && rol() === 'admin') location.hash = `#/alumne/${desat.id}`; else App.refrescar();
-      },
+      titulo: `Formulari de ${D.nomAlumne(a)}`,
+      intro: `Es desa a la pestanya <strong>form_alumnat</strong> (resposta de ${esc(a.email)}). La fila de la pestanya del cicle no es canvia.`,
+      valores: a,
+      campos: campsFormulari({}),
+      textoGuardar: 'Desa el formulari',
+      alGuardar: async (v) => { await D.desar('Alumnes', { id: a.id, ...v }); C.aviso('Formulari desat'); App.refrescar(); },
     });
   };
 
@@ -235,10 +228,18 @@ window.Vistes = window.Vistes || {};
   }
   const textDies = (mapa) => Object.keys(mapa).filter((d) => mapa[d] > 0).sort().map((d) => `${d}=${mapa[d]}`).join(';');
   const mapaDies = (txt) => { const m = {}; Regles.diesCalendari(txt).forEach((d) => { m[d.data] = d.hores; }); return m; };
+  const mapaLliures = (txt) => { const m = {}; Regles.diesLliures(txt).forEach((d) => { m[d.data] = d.tipus; }); return m; };
+  const textLliures = (mapa) => Object.keys(mapa).filter((d) => mapa[d]).sort().map((d) => `${d}=${mapa[d]}`).join(';');
+  // Dies sense pràctiques: els del calendari escolar i els propis de l'acord (vacances de l'empresa, festius locals...)
+  const lliuresDe = (propis) => {
+    const m = festiusPerData();
+    Object.keys(propis || {}).forEach((d) => { m[d] = { data: d, tipus: propis[d], descripcio: "Propi d'aquest acord", propi: true }; });
+    return m;
+  };
 
   /** Calendari proposat: a partir de la data d'inici, els dies triats de la setmana, saltant festius, fins a les hores totals. */
-  function generar({ inici, hores_totals: total, hores_dia: hd, dies_setmana: ds }) {
-    const festius = festiusPerData();
+  function generar({ inici, hores_totals: total, hores_dia: hd, dies_setmana: ds, lliures }) {
+    const festius = lliuresDe(lliures);
     const setmana = String(ds || '1;2;3;4;5').split(';');
     const mapa = {};
     let acumulat = 0;
@@ -259,8 +260,8 @@ window.Vistes = window.Vistes || {};
   };
 
   /** Graella de mesos com el model del centre: cada dia amb les hores o el tipus de festiu. */
-  function graella(mapa, desDe, finsA, editable) {
-    const festius = festiusPerData();
+  function graella(mapa, desDe, finsA, editable, propis) {
+    const festius = lliuresDe(propis);
     const ini = U.fecha(desDe), fi = U.fecha(finsA);
     let html = '';
     for (let y = ini.getFullYear(), m = ini.getMonth(); y < fi.getFullYear() || (y === fi.getFullYear() && m <= fi.getMonth()); m === 11 ? (m = 0, y++) : m++) {
@@ -277,10 +278,10 @@ window.Vistes = window.Vistes || {};
         horesMes += h;
         const classe = f ? `dia-${classeTipus(f.tipus)}` : h ? `dia-h${Regles.HORES_DIA.includes(h) ? h : 'x'}` : esCapDeSetmana(d) ? 'dia-cap' : '';
         const tip = f ? `${f.tipus}${f.descripcio ? `: ${f.descripcio}` : ''}` : h ? `${h} hores` : '';
-        const clicable = editable && !f;
+        const clicable = editable && (!f || f.propi);
         cel += clicable
-          ? `<button type="button" class="dia ${classe}" data-dia="${d}" ${tip ? `data-tip="${esc(tip)}"` : ''} aria-label="${n} ${MESOS[m]}: ${h ? `${h} hores` : 'sense pràctiques'}">${n}</button>`
-          : `<span class="dia ${classe}" ${tip ? `data-tip="${esc(tip)}"` : ''}>${n}</span>`;
+          ? `<button type="button" class="dia ${classe}${f && f.propi ? ' dia-propi' : ''}" data-dia="${d}" ${tip ? `data-tip="${esc(tip)}"` : ''} aria-label="${n} ${MESOS[m]}: ${h ? `${h} hores` : 'sense pràctiques'}">${n}</button>`
+          : `<span class="dia ${classe}${f && f.propi ? ' dia-propi' : ''}" ${tip ? `data-tip="${esc(tip)}"` : ''}>${n}</span>`;
       }
       html += `<div class="mes"><h4>${MESOS[m]} ${y} <small class="tenue">${horesMes ? `${horesMes} h` : ''}</small></h4><div class="dies">${cel}</div></div>`;
     }
@@ -289,6 +290,7 @@ window.Vistes = window.Vistes || {};
   const llegenda = () => `<ul class="llegenda-calendari">
     <li><span class="dia-mostra dia-festiu"></span>Festiu</li><li><span class="dia-mostra dia-vacances"></span>Vacances</li>
     <li><span class="dia-mostra dia-nolaboral"></span>Festiu no laboral</li>
+    <li><span class="dia-mostra dia-vacances dia-propi"></span>Amb vora: vacances o festiu propi d'aquest acord</li>
     ${Regles.HORES_DIA.map((h) => `<li><span class="dia-mostra dia-h${h}"></span>Centre de treball ${h} hores</li>`).join('')}</ul>`;
 
   let esborrany = null; // { practicaId, dies (mapa), hores_totals, hores_dia, dies_setmana, inici }
@@ -300,11 +302,11 @@ window.Vistes = window.Vistes || {};
     App.titol(`Calendari · ${D.nomAlumne(a)}`);
     const c = calendariDe(p.id);
     const bloquejat = c && c.estat === 'Acceptat';
-    const potEditar = !bloquejat && (esInstitut() || rol() === 'empresa');
+    const potEditar = esInstitut() || rol() === 'empresa';
     const part = rol() === 'empresa' ? 'empresa' : 'institut';
     if (!esborrany || esborrany.practicaId !== p.id) {
       esborrany = {
-        practicaId: p.id, dies: mapaDies(c ? c.dies : ''),
+        practicaId: p.id, dies: mapaDies(c ? c.dies : ''), lliures: mapaLliures(c ? c.dies_lliures : ''), mode: 'hores',
         hores_totals: (c && c.hores_totals) || p.hores_totals || Regles.HORES_PER_DEFECTE[Object.keys(Regles.HORES_PER_DEFECTE).find((x) => (p.modalitat || '').indexOf(x) === 0)] || '',
         hores_dia: (c && c.hores_dia) || '5', dies_setmana: (c && c.dies_setmana) || '1;2;3;4;5',
         inici: (c && c.data_inici) || p.data_inici || U.iso(U.hoy()), canviat: false,
@@ -312,9 +314,12 @@ window.Vistes = window.Vistes || {};
     }
     const e = esborrany;
     const r = Regles.resumCalendari(textDies(e.dies));
+    const nPropis = Object.keys(e.lliures).length;
     const total = Number(e.hores_totals) || 0;
-    const desDe = r.inici || e.inici;
-    const finsA = r.fi && r.fi > desDe ? r.fi : mesDies(desDe, 90);
+    // La graella va del primer al darrer dia amb hores o marcat com a vacances/festiu propi (o des de la data d'inici)
+    const extrems = [r.inici, r.fi, ...Object.keys(e.lliures), U.iso(e.inici)].filter(Boolean).sort();
+    const desDe = extrems[0] || U.iso(U.hoy());
+    const finsA = extrems[extrems.length - 1] > desDe ? extrems[extrems.length - 1] : mesDies(desDe, 90);
     const acceptat = (qui) => (c && c[`acceptat_${qui}`] ? `${C.chip('Acceptat', 'ok')} <small class="tenue">${esc(U.fmtFecha(c[`acceptat_${qui}`]))}</small>` : C.chip('Pendent', 'aviso'));
     const tornar = rol() === 'admin' ? `#/alumne/${a.id}` : rol() === 'empresa' ? '#/alumnat-empresa' : rol() === 'alumne' ? '#/el-meu-acord' : '#/el-meu-alumnat';
     el.innerHTML = `
@@ -327,14 +332,17 @@ window.Vistes = window.Vistes || {};
           ${potEditar && c && !e.canviat && c[`acceptat_${part}`] ? '<button type="button" class="boton secundario" id="b-retira">Retira la meva acceptació</button>' : ''}
         </div>
       </div>
-      ${bloquejat ? `<div class="nota nota-ok"><strong>Calendari acceptat per l'empresa i l'institut.</strong> Ja no es pot modificar. Les seves dates són les de l'acord.</div>
+      ${bloquejat ? `<div class="nota nota-ok"><strong>Calendari acceptat per l'empresa i l'institut.</strong> Les seves dates són les de l'acord.
+        ${potEditar ? " Si hi ha algun canvi durant les pràctiques, es pot modificar: llavors l'empresa i l'institut l'han de tornar a acceptar." : ''}</div>
         ${V.avisDrive("Aquí el calendari acceptat es pujarà a la carpeta de Drive de l'acord.")}` : ''}
       ${!bloquejat && c && c.estat === 'Proposat' ? `<div class="nota nota-aviso">Falta que ${c.acceptat_empresa ? "l'institut" : "l'empresa"} l'accepti. Qualsevol canvi treu les acceptacions.</div>` : ''}
-      ${e.canviat ? '<div class="nota nota-aviso">Tens canvis sense desar.</div>' : ''}
+      ${!bloquejat && c && Number(c.modificacions) ? `<div class="nota nota-aviso">Calendari modificat després d'haver-se acceptat (${esc(c.modificacions)} ${Number(c.modificacions) === 1 ? 'vegada' : 'vegades'}). L'empresa i l'institut l'han de tornar a acceptar; mentrestant l'acord manté les dates de l'últim calendari acceptat.</div>` : ''}
+      ${e.canviat ? `<div class="nota nota-aviso">Tens canvis sense desar.${bloquejat ? " En desar-los, el calendari s'haurà de tornar a acceptar." : ''}</div>` : ''}
       <div class="rejilla-2">
         ${C.tarjeta('Resum', C.ficha([
           ['Hores totals', esc(total || '—')], ['Hores planificades', esc(r.hores)], ['Hores pendents', `<span class="${total && total - r.hores > 0 ? 'alerta-text' : ''}">${esc(total ? total - r.hores : '—')}</span>`],
           ['Total de dies', esc(r.dies)], ["Data d'inici", esc(U.fmtFecha(r.inici))], ['Data de fi', esc(U.fmtFecha(r.fi))],
+          ['Vacances i festius propis', esc(nPropis ? `${nPropis} dia(es)` : '—')],
           ['Empresa', acceptat('empresa')], ['Institut', acceptat('institut')],
         ]))}
         ${potEditar ? C.tarjeta('Prepara el calendari', `
@@ -344,11 +352,12 @@ window.Vistes = window.Vistes || {};
             <label class="campo"><span>Data d'inici</span><input type="date" id="k-inici" value="${esc(U.iso(e.inici))}"></label>
             <fieldset class="campo completo"><legend>Dies de la setmana</legend><div class="checks">${DIES_SETMANA.map(([v, t]) => `<label class="check"><input type="checkbox" name="k-ds" value="${v}" ${e.dies_setmana.split(';').includes(v) ? 'checked' : ''}> ${t}</label>`).join('')}</div></fieldset>
           </div>
-          <p class="tenue">«Genera» omple els dies a partir de la data d'inici fins a arribar a les hores totals, saltant els festius del calendari escolar.
-          Després pots clicar qualsevol dia per canviar-ne les hores (${Regles.HORES_DIA.join(', ')} o cap).</p>`,
+          <fieldset class="campo completo"><legend>En clicar un dia</legend><div class="checks">${[['hores', `Canvia les hores (${Regles.HORES_DIA.join(', ')} o cap)`], ...Regles.TIPUS_FESTIU.map((t) => [t, `Marca'l com a ${t.toLowerCase()}`])].map(([v, t]) => `<label class="check"><input type="radio" name="k-mode" value="${esc(v)}" ${e.mode === v ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div></fieldset>
+          <p class="tenue">«Genera» omple els dies a partir de la data d'inici fins a arribar a les hores totals, saltant els festius del calendari escolar i les vacances i festius propis d'aquest acord.
+          Per afegir vacances o festius només d'aquest acord, tria-ho a «En clicar un dia» i clica els dies (un altre clic el treu). Els festius del calendari escolar no es poden treure des d'aquí.</p>`,
           '<button type="button" class="boton secundario" id="b-genera">Genera</button>') : C.tarjeta('Calendari', `<p class="tenue">${rol() === 'alumne' ? "El calendari el preparen l'empresa i l'institut." : 'Només el poden modificar l\'empresa i l\'institut.'}</p>`)}
       </div>
-      <section class="tarjeta"><header><h2>Dies de pràctiques</h2></header>${llegenda()}${graella(e.dies, desDe, finsA, potEditar)}</section>`;
+      <section class="tarjeta"><header><h2>Dies de pràctiques</h2></header>${llegenda()}${graella(e.dies, desDe, finsA, potEditar, e.lliures)}</section>`;
 
     if (!potEditar) return;
     const llegirControls = () => {
@@ -356,7 +365,9 @@ window.Vistes = window.Vistes || {};
       e.hores_dia = el.querySelector('#k-hd').value;
       e.inici = el.querySelector('#k-inici').value;
       e.dies_setmana = [...el.querySelectorAll('input[name=k-ds]:checked')].map((x) => x.value).join(';');
+      e.mode = (el.querySelector('input[name=k-mode]:checked') || {}).value || 'hores';
     };
+    el.querySelectorAll('input[name=k-mode]').forEach((r2) => { r2.onchange = () => { e.mode = r2.value; }; });
     el.querySelector('#b-genera').onclick = () => {
       llegirControls();
       if (!(Number(e.hores_totals) > 0)) { C.aviso('Indica les hores totals', 'error'); return; }
@@ -369,6 +380,15 @@ window.Vistes = window.Vistes || {};
     el.querySelectorAll('[data-dia]').forEach((b) => {
       b.onclick = () => {
         llegirControls();
+        const d = b.dataset.dia;
+        if (e.mode !== 'hores') {
+          // Vacances o festiu propi: el dia deixa de tenir hores (un altre clic amb el mateix tipus el treu)
+          if (e.lliures[d] === e.mode) delete e.lliures[d]; else { e.lliures[d] = e.mode; delete e.dies[d]; }
+          e.canviat = true;
+          App.refrescar();
+          return;
+        }
+        if (e.lliures[d]) { delete e.lliures[d]; e.canviat = true; App.refrescar(); return; }
         const opcions = [0, ...Regles.HORES_DIA];
         const ara = e.dies[b.dataset.dia] || 0;
         const seg = opcions[(opcions.indexOf(ara) + 1) % opcions.length] ?? 0;
@@ -380,7 +400,7 @@ window.Vistes = window.Vistes || {};
     const desa = async (extra) => {
       const desat = await D.desar('Calendaris', {
         ...(c ? { id: c.id } : {}), practica_id: p.id, hores_totals: e.hores_totals, hores_dia: e.hores_dia,
-        dies_setmana: e.dies_setmana, dies: textDies(e.dies), ...extra,
+        dies_setmana: e.dies_setmana, dies: textDies(e.dies), dies_lliures: textLliures(e.lliures), ...extra,
       });
       esborrany = null;
       return desat;
@@ -389,11 +409,11 @@ window.Vistes = window.Vistes || {};
     if (bd) bd.onclick = async () => { try { llegirControls(); await desa({}); C.aviso('Calendari desat'); App.refrescar(); } catch (err) { C.aviso(err.message, 'error'); } };
     const ba = el.querySelector('#b-accepta');
     if (ba) ba.onclick = async () => {
-      if (!confirm("Acceptar el calendari? Quan l'acceptin l'empresa i l'institut, ja no es podrà modificar.")) return;
+      if (!confirm("Acceptar el calendari? Quan l'acceptin l'empresa i l'institut, les seves dates passaran a ser les de l'acord.")) return;
       try {
         const k = await desa({ accepta: 'Sí' });
         if (k && k.estat === 'Acceptat') {
-          C.ventana('Calendari acceptat', `<p>L'empresa i l'institut han acceptat el calendari. Ja no es pot modificar.</p>
+          C.ventana('Calendari acceptat', `<p>L'empresa i l'institut han acceptat el calendari. Si més endavant es modifica, l'hauran de tornar a acceptar.</p>
             <p>L'acord passa a tenir aquestes dates: del <strong>${esc(U.fmtFecha(k.data_inici))}</strong> al <strong>${esc(U.fmtFecha(k.data_fi))}</strong>.</p>
             ${V.avisDrive("Aquí el calendari acceptat es pujarà a la carpeta de Drive de l'acord.")}`);
         } else C.aviso("Calendari acceptat. Falta l'acceptació de l'altra part.");

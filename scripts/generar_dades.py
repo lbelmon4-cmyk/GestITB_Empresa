@@ -690,7 +690,7 @@ def exportar_format_institut(t, tutor_demo):
         })
     full_simple(wb, "Calendaris", calendaris, ["id", "practica_id", "estat", "hores_totals", "hores_dia", "dies_setmana", "dies",
                                               "data_inici", "data_fi", "hores_planificades", "total_dies", "acceptat_empresa",
-                                              "acceptat_institut", "data_actualitzacio"])
+                                              "acceptat_institut", "data_actualitzacio", "dies_lliures", "modificacions"])
     full_simple(wb, "Portal_Alumnes", [a for a in t["Alumnes"] if a["observacions"]], ["id", "cv_url", "observacions", "curs"])
     desti = ARREL / "data" / "GestITB_Practiques.xlsx"
     wb.save(desti)

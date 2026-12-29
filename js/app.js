@@ -251,7 +251,7 @@ const App = (() => {
     const demo = D.mode === 'demo';
     C.formulario({
       titulo: "Alta d'alumne/a",
-      intro: `Omple el formulari de pràctiques de l'alumnat. Coordinació validarà l'alta i, a partir d'aleshores, podràs veure les ofertes del teu cicle i apuntar-t'hi.${demo ? ' (Mode demostració: fes servir dades inventades.)' : ''}`,
+      intro: `Omple el formulari de pràctiques de l'alumnat amb el teu correu de l'ITB (el que surt a la llista del teu cicle). Coordinació validarà l'alta i, a partir d'aleshores, podràs veure les ofertes del teu cicle i apuntar-t'hi. Sense aquest formulari no es pot fer cap acord de pràctiques.${demo ? ' (Mode demostració: fes servir el correu d\'un alumne/a de les dades de mostra.)' : ''}`,
       campos: [
         { tipo: 'seccio', titulo: 'Accés al portal' },
         { clave: '_email', titulo: "Correu de l'ITB (serà el teu usuari)", tipo: 'email', requerido: true },

@@ -33,7 +33,12 @@ window.Vistes = window.Vistes || {};
       v0.tutor_empresa_id = (tutorsDeLEmpresa(v0.empresa_id)[0] || {}).id || '';
     }
     // Només l'alumnat amb el formulari complet i sense acord pot tenir un acord nou
-    const senseP = D.taula('Alumnes').filter((a) => a.id === v0.alumne_id || (!D.practiquesAlumne(a.id).length && a.formulari_complet === 'Sí'));
+    const senseP = D.taula('Alumnes').filter((a) => (!nova && a.id === v0.alumne_id) || (!D.practiquesAlumne(a.id).length && a.formulari_complet === 'Sí'));
+    if (nova && !senseP.length) { C.aviso("No hi ha alumnat sense acord que s'hagi donat d'alta a la plataforma (registre complet a form_alumnat)", 'error'); return; }
+    if (nova && v0.alumne_id && !senseP.some((a) => a.id === v0.alumne_id)) {
+      C.aviso("Aquest alumne/a no s'ha donat d'alta a la plataforma (no té el registre complet a form_alumnat): no es pot fer l'acord", 'error');
+      return;
+    }
     C.formulario({
       titulo: nova ? 'Nou acord' : `Acord de ${D.nomAlumneId(p.alumne_id)}`,
       intro: "S'actualitza la fila de l'alumne/a a la pestanya del seu cicle: Estat, Empresa, Tutors (institut), Tutor empresa, Data inici i Data fi. Només surt l'alumnat que té el formulari complet i encara no té acord.",
@@ -181,7 +186,6 @@ window.Vistes = window.Vistes || {};
     });
   };
   // Alta d'alumnat des del portal (fila al cicle + form_alumnat); no s'esborra des del portal
-  V.alumnat.acciones = () => [{ texto: '+ Nou alumne/a', accion: () => V.formAlumne() }];
 
   // ---------- Formulari de l'alumnat (form_alumnat) ----------
   const ETIQUETES_FORM = {
@@ -276,7 +280,7 @@ window.Vistes = window.Vistes || {};
       ],
       alClicar: (p) => V.formPractica(p),
       columnas: [
-        { clave: 'alumne', titulo: 'Alumne/a', html: (p) => `<a href="#/alumne/${p.alumne_id}">${esc(D.nomAlumneId(p.alumne_id))}</a> <small class="tenue">${esc((D.perId('Alumnes', p.alumne_id) || {}).cicle || '')}</small>`, texto: (p) => D.nomAlumneId(p.alumne_id) },
+        { clave: 'alumne', titulo: 'Alumne/a', html: (p) => `<a href="#/alumne/${p.alumne_id}">${esc(D.nomAlumneId(p.alumne_id))}</a> <small class="tenue">${esc((D.perId('Alumnes', p.alumne_id) || {}).cicle || '')}</small>${(D.perId('Alumnes', p.alumne_id) || {}).formulari_complet === 'Sí' ? '' : ` ${C.chip('Sense form_alumnat', 'critico')}`}`, texto: (p) => D.nomAlumneId(p.alumne_id) },
         { clave: 'empresa', titulo: 'Empresa', texto: (p) => p.empresa_nom || D.nomEmpresa(p.empresa_id) },
         { clave: 'modalitat', titulo: 'Estat', html: (p) => C.chip(p.modalitat), texto: (p) => p.modalitat },
         { clave: 'data_inici', titulo: 'Inici', html: (p) => esc(U.fmtFecha(p.data_inici)), texto: (p) => p.data_inici },
@@ -370,7 +374,12 @@ window.Vistes = window.Vistes || {};
   // ======================= ALUMNE/A =======================
   V.perfil = (el) => {
     const jo = D.taula('Alumnes')[0];
-    if (!jo) { el.innerHTML = '<p>No s\'han trobat les teves dades.</p>'; return; }
+    if (!jo) {
+      el.innerHTML = D.usuari.pendent
+        ? `<div class="nota nota-aviso"><strong>Hem rebut el teu formulari.</strong> El teu correu encara no surt a la llista d'alumnat de cap cicle: coordinació ho revisarà i validarà l'alta.</div>`
+        : '<p>No s\'han trobat les teves dades a cap pestanya de cicle. Parla amb coordinació.</p>';
+      return;
+    }
     el.innerHTML = `
       ${D.usuari.pendent ? '<div class="nota nota-aviso"><strong>Alta pendent de validació.</strong> Coordinació revisarà les teves dades i, quan les validi, podràs veure les ofertes del teu cicle.</div>' : ''}
       ${jo.formulari_complet !== 'Sí' ? `<div class="nota nota-critic"><strong>Has d'omplir el formulari de pràctiques de l'alumnat.</strong> És obligatori i, fins que no estigui complet, no et podràs apuntar a cap oferta.
