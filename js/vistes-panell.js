@@ -58,6 +58,9 @@ window.Vistes = window.Vistes || {};
     const alerta = (n, text, ruta) => (n ? `<li><a href="#/${ruta}"><strong>${n}</strong> ${esc(text)}</a></li>` : '');
     const alertes = [
       alerta(pendentsValidar.length, "compte(s) d'empresa o d'alumnat pendent(s) de validar l'alta", 'usuaris'),
+      alerta(D.taula('Usuaris').filter((u) => u.rol === 'alumne' && u.estat !== 'Bloquejat' && !D.perId('Alumnes', u.ref_id) && !D.taula('Alumnes').some((a) => a.email === String(u.email).toLowerCase())).length,
+        "alta(es) d'alumnat que no surten a cap pestanya de cicle (afegiu-los al full del cicle; el formulari ja és a form_alumnat)", 'usuaris'),
+      alerta(D.taula('Practiques').filter((p) => (D.perId('Alumnes', p.alumne_id) || {}).formulari_complet !== 'Sí').length, "acord(s) d'alumnat que no s'ha donat d'alta a la plataforma (sense form_alumnat)", 'practiques'),
       alerta(ofertesPerValidar.length, 'oferta(es) pendent(s) de validar', 'ofertes'),
       alerta(acceptadesSensePractica.length, 'candidatura(es) seleccionada(es) sense acord creat (obre l\'oferta)', 'ofertes'),
       alerta(senseSeg.length, 'pràctica(es) sense seguiment fa més de 30 dies', 'seguiment'),

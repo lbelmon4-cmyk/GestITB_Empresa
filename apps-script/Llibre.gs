@@ -94,6 +94,9 @@ var Llibre = (function () {
 
   var BOOLEANS_CICLE = { dossier: 'Dossier', repeteix: 'Repeteix', abandona: 'Abandona', digital: 'Digital', alumne_2n: 'Alumne 2º',
     info_alum: 'Info alum', docs_dig: 'DOCs DIG', alta_sbid: 'Alta SBID' };
+  // Columnes J (índex 9) a Q (índex 16) de les pestanyes dels cicles: només lectura en les files existents
+  var COL_CICLE_NOMES_LECTURA = [9, 16];
+  var NOMES_LECTURA_CICLE = ['nom', 'email', 'grup', 'ras1', 'ras2', 'nota', 'faltes', 'formulari'];
   var MAPA_ALUMNE_CICLE = {
     id: ID_PORTAL, modalitat: 'Estat', nom: 'Alumne', email: 'Correu', grup: 'Grup', formulari: 'Formulari', ras1: 'RAs1 No Sup.',
     ras2: 'RAs2 No Sup.', nota: 'Nota', faltes: 'Faltes', projecte_empresa: 'Projecte Innovació Empresa',
@@ -425,9 +428,14 @@ var Llibre = (function () {
     }
     function escriu(full, fila, valors, crearCols) {
       var o = op(full);
+      var cicle = codiCicle(full) && full !== F_TUTORS;
+      var filaExistent = cicle && (llibre[full] && llibre[full][fila - 1] || []).some(function (v) { return v !== '' && v !== null && v !== undefined && v !== false; });
       Object.keys(valors).forEach(function (clau) {
         var col = columna(full, clau, crearCols !== false || clau === ID_PORTAL);
         if (col < 0) return;
+        // Pestanyes dels cicles: en una fila que ja existeix, el portal no toca les columnes J a Q
+        // (Alumne, Correu, Grup, Formulari, RAs no superats, Nota i Faltes), que venen d'altres fulls
+        if (filaExistent && col >= COL_CICLE_NOMES_LECTURA[0] && col <= COL_CICLE_NOMES_LECTURA[1]) return;
         o.cel.push([fila, col + 1, valors[clau]]);
       });
     }
@@ -456,6 +464,21 @@ var Llibre = (function () {
     w.escriu(full, num, valors, true);
   }
 
+  /** Resposta de l'alumne/a a form_alumnat: s'actualitza la més recent del seu correu o se n'afegeix una. */
+  function desarFormulari(llibre, w, a, email) {
+    email = norm(email);
+    if (!email) throw new Error("L'alumne/a necessita un correu per desar el formulari");
+    var respostes = files(llibre, F_FORM).filter(function (o) { return norm(o[MAPA_FORM.form_email]) === email; });
+    var vf = {};
+    FORM_CAMPS.forEach(function (k) { if (a[k] !== undefined) vf[MAPA_FORM[k]] = k === 'data_naixement' ? valorData(a[k]) : text(a[k]); });
+    if (respostes.length) w.escriu(F_FORM, respostes[respostes.length - 1].__fila, vf, false);
+    else {
+      if (!llibre[F_FORM]) throw new Error('No hi ha la pestanya form_alumnat al full de càlcul');
+      vf[MAPA_FORM.form_data] = ara(); vf[MAPA_FORM.form_email] = email;
+      w.escriu(F_FORM, w.novaFila(F_FORM), vf, false);
+    }
+  }
+
   function operacionsDesar(llibre, tot, taula, fila) {
     var ops = [];
     var w = Escriptor(llibre, ops);
@@ -471,6 +494,9 @@ var Llibre = (function () {
       }
       return ops;
     }
+
+    // Alta d'algú que no surt a cap pestanya de cicle: només es desa la resposta a form_alumnat
+    if (taula === 'Alumnes' && fila._nomesFormulari) { desarFormulari(llibre, w, fila, fila.email); return ops; }
 
     if (taula === 'Empreses') {
       var e = fila;
@@ -499,34 +525,25 @@ var Llibre = (function () {
 
     if (taula === 'Alumnes') {
       var a = fila;
-      var full = a._full || fullDeCicle(a.cicle);
-      if (!full) throw new Error('Cicle desconegut: ' + a.cicle);
       var existentA = (tot.Alumnes || []).filter(function (x) { return x.id === a.id; })[0];
-      if (existentA && existentA.cicle !== a.cicle) throw new Error('Per canviar de cicle, mou la fila de l\'alumne/a a la pestanya del cicle nou');
+      var full = a._full || (existentA && existentA._full) || fullDeCicle(a.cicle);
+      if (!full) throw new Error('Cicle desconegut: ' + a.cicle);
+      if (existentA && a.cicle !== undefined && existentA.cicle !== a.cicle) throw new Error('Per canviar de cicle, mou la fila de l\'alumne/a a la pestanya del cicle nou');
       if (!llibre[full]) throw new Error('No hi ha la pestanya ' + full + ' al full de càlcul');
       var numA = existentA ? existentA._fila : w.novaFila(full);
       var va = {};
-      Object.keys(MAPA_ALUMNE_CICLE).forEach(function (k) { if (a[k] !== undefined) va[MAPA_ALUMNE_CICLE[k]] = text(a[k]); });
-      if (a.cognoms) va.Alumne = (text(a.nom) + ' ' + text(a.cognoms)).trim();
-      Object.keys(BOOLEANS_CICLE).forEach(function (k) { if (a[k] !== undefined) va[BOOLEANS_CICLE[k]] = valorBool(a[k]); });
+      // En una fila existent només s'escriuen les cel·les que canvien, i mai les columnes de només lectura
+      // (nom, correu, grup, RAs no superats, nota i faltes: poden venir d'un altre full amb fórmules)
+      var canvia = function (k, v) { return !existentA || (NOMES_LECTURA_CICLE.indexOf(k) === -1 && text(existentA[k]) !== text(v)); };
+      Object.keys(MAPA_ALUMNE_CICLE).forEach(function (k) { if (a[k] !== undefined && canvia(k, a[k])) va[MAPA_ALUMNE_CICLE[k]] = text(a[k]); });
+      if (a.cognoms && !existentA) va.Alumne = (text(a.nom) + ' ' + text(a.cognoms)).trim();
+      Object.keys(BOOLEANS_CICLE).forEach(function (k) { if (a[k] !== undefined && canvia(k, a[k])) va[BOOLEANS_CICLE[k]] = valorBool(a[k]); });
       var tc = (tot.Tutors || []).filter(function (t) { return t.id === a.tutor_centre_id; })[0];
-      if (a.tutor_centre_id !== undefined) va.Tutors = tc ? tc.nom : '';
+      if (a.tutor_centre_id !== undefined && canvia('tutor_centre_id', a.tutor_centre_id)) va.Tutors = tc ? tc.nom : '';
       va[ID_PORTAL] = a.id;
       w.escriu(full, numA, va, false);
       // Formulari de l'alumnat (form_alumnat): s'actualitza la resposta més recent o se n'afegeix una
-      if (a._formulari) {
-        var email = norm(a.email || (existentA && existentA.email));
-        if (!email) throw new Error("L'alumne/a necessita un correu per desar el formulari");
-        var respostes = files(llibre, F_FORM).filter(function (o) { return norm(o[MAPA_FORM.form_email]) === email; });
-        var vf = {};
-        FORM_CAMPS.forEach(function (k) { if (a[k] !== undefined) vf[MAPA_FORM[k]] = k === 'data_naixement' ? valorData(a[k]) : text(a[k]); });
-        if (respostes.length) w.escriu(F_FORM, respostes[respostes.length - 1].__fila, vf, false);
-        else {
-          if (!llibre[F_FORM]) throw new Error('No hi ha la pestanya form_alumnat al full de càlcul');
-          vf[MAPA_FORM.form_data] = ara(); vf[MAPA_FORM.form_email] = email;
-          w.escriu(F_FORM, w.novaFila(F_FORM), vf, false);
-        }
-      }
+      if (a._formulari) desarFormulari(llibre, w, a, a.email || (existentA && existentA.email));
       var xa = { id: a.id };
       CAMPS_EXTRA_ALUMNE.forEach(function (k) { if (a[k] !== undefined) xa[k] = a[k]; });
       var teExtres = files(llibre, EXTRES.Alumnes).some(function (o) { return text(o.id) === a.id; });

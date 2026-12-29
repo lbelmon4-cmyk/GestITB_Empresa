@@ -11,7 +11,7 @@
 const D = (() => {
   const CFG = window.CONFIG || {};
   const mode = CFG.API_URL ? 'api' : 'demo';
-  const CLAU_DADES = 'gestitb-demo-llibre-v8'; // v8: calendaris, festius i seguiment dels acords
+  const CLAU_DADES = 'gestitb-demo-llibre-v9'; // v9: calendaris modificables i dies lliures propis
   try { ['gestitb-demo-dades-v1', 'gestitb-demo-dades-v2'].forEach((k) => localStorage.removeItem(k)); } catch (e) { /* res */ }
   const CLAU_SESSIO = mode === 'demo' ? 'gestitb-demo-sessio' : 'gestitb-token';
 
