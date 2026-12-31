@@ -52,7 +52,9 @@ Si es configura Google (vegeu més avall), sota el formulari també apareix «In
 - **Google Drive (pendent)**: on s'hauran de crear les carpetes dels acords i pujar-hi el calendari acceptat i els documents signats, el portal mostra l'avís «Connexió amb Drive pendent».
 - **Alumnat per cicle** (SMX, ASIX, DAM, DAMV, A3D, DAW): nom, correu, estat actual, empresa, tutor/a, tutor/a d'empresa, data d'inici, data final i estat del formulari, amb cerca, filtres i exportació a CSV. La fitxa mostra les dades de la pestanya del cicle, el formulari i el seguiment mensual.
 - **Pràctiques i seguiment**: progrés d'hores (amb avís de retard), incidències obertes i pràctiques sense seguiment recent.
-- **Pregunta a la IA** (només admin): xat amb l'assistent local de l'estació (Open WebUI) en un panell del portal, amb preguntes preparades segons la pantalla. Només funciona des del navegador de l'estació, amb el servei d'IA instal·lat (vegeu més avall). No s'hi envien dades del full: les preguntes preparades només porten cicle, modalitat i hores, i no s'envia si s'hi detecta un nom del portal, un DNI, un correu o un telèfon. La conversa no es desa. Si el servei no respon, la pregunta es pot obrir a l'Open WebUI en una pestanya nova.
+- **Pregunta a la IA** (només admin, sempre activat): xat en un panell del portal. Només funciona des del navegador de l'estació, amb el servei d'IA instal·lat (vegeu més avall). La conversa no es desa.
+  - **Dades i llistes** (*qui és el tutor d'empresa de…*, *quins acords tenen coses pendents*, *quines pràctiques acaben aviat*): les busca el portal al full i les contesta ell mateix, sense IA. Si el nom coincideix amb més d'un registre, demana quin és; si no hi és, ho diu.
+  - **Preguntes de criteri** (*revisa aquest acord*, *pot fer 8 hores al dia?*): el portal fa les comprovacions i la IA de l'estació interpreta la normativa. La IA rep codis en lloc dels noms, i només cicle, modalitat, estat, dates, hores, horari, calendari i tràmits pendents. Mai DNI, NUSS, adreces, correus, telèfons, notes ni observacions.
 - **Dades**: descàrrega de totes les dades en xlsx i, en mode demostració, càrrega d'un altre xlsx.
 
 ## Provar-ho (mode demostració)
@@ -81,6 +83,7 @@ js/regles.js             Permisos i validacions per perfil (compartit amb el ser
 js/dades.js              Capa de dades: xlsx de mostra o API d'Apps Script, i sessió
 js/components.js         Taules amb filtres, formularis, etiquetes d'estat…
 js/vistes-*.js           Pantalles (CRM, ofertes, alumnat, panell…)
+js/consultes.js          Consultes del xat: troba registres, fa llistes i comprovacions, i prepara les dades sense noms per a la IA
 js/ia.js                 Botó «Pregunta a la IA» (admin): preguntes preparades i enllaç a l'assistent local
 js/app.js                Entrada, menú per perfil i navegació
 estacio/servei_ia.py     Servei de l'estació que passa les preguntes del portal a l'Open WebUI i en guarda la clau

@@ -2,7 +2,7 @@
  * «Pregunta a la IA» (només admin): xat amb l'assistent de l'estació en un panell del portal.
  * El portal és públic i no guarda cap clau: parla amb un petit servei de l'estació (estacio/servei_ia.py), que té la
  * clau de l'Open WebUI i només accepta peticions des del portal. Si no respon, la pregunta es pot fer en una pestanya nova.
- * No s'hi envien dades del full. Els textos preparats només porten cicle, modalitat i hores.
+ * Les dades del full les busca el portal (js/consultes.js). A la IA només hi arriben, quan cal, dades sense noms.
  */
 const IA = (() => {
   const { esc } = U;
@@ -86,22 +86,18 @@ const IA = (() => {
   }
 
   // ---------- Fre a les dades personals ----------
-  const net = (s) => ` ${U.normaliza(s).replace(/[^a-z0-9]+/g, ' ').trim()} `;
-  /** Què hi ha de personal al text (o '' si no s'hi ha trobat res). És una ajuda: no ho pot detectar tot. */
-  function dadaPersonal(text) {
+  /** Números i correus que identifiquen algú (o '' si no n'hi ha). */
+  function identificador(text) {
     if (/[^\s@]+@[^\s@]+\.[^\s@]+/.test(text)) return 'un correu electrònic';
     if (/(^|[^a-z0-9])([xyz][ .-]?)?\d{1,2}[ .]?\d{3}[ .]?\d{3}[ -]?[a-z](?![a-z0-9])/i.test(text)) return 'un DNI o NIE';
     if (/(\d[ ./-]?){9,}/.test(text)) return 'un telèfon o un número identificatiu';
-    const t = net(text);
-    const noms = [];
-    D.taula('Alumnes').forEach((a) => {
-      const cognoms = String(a.cognoms || '').trim();
-      noms.push(`${a.nom} ${cognoms}`, `${a.nom} ${cognoms.split(/\s+/)[0]}`, cognoms.includes(' ') ? cognoms : '');
-    });
-    D.taula('Tutors').forEach((x) => noms.push(x.nom));
-    D.taula('Empreses').forEach((e) => noms.push(e.contacte, e.resp_nom));
-    // Un sol mot (p. ex. «Mar») donaria falsos avisos
-    return noms.some((n) => { const k = net(n); return k.trim().includes(' ') && t.includes(k); }) ? "el nom d'una persona del portal" : '';
+    return '';
+  }
+  /** Què hi ha de personal al text (o '' si no s'hi ha trobat res). És una ajuda: no ho pot detectar tot. */
+  function dadaPersonal(text) {
+    const id = identificador(text);
+    if (id) return id;
+    return Consultes.mencions(text).length ? 'un nom que surt al portal' : '';
   }
 
   const obrirPestanya = (url) => { window.open(url, '_blank', 'noopener,noreferrer'); };
@@ -155,12 +151,21 @@ const IA = (() => {
 
   // ---------- Panell ----------
   // És fora de #vista: es pot canviar de pantalla del portal sense perdre la conversa. No es desa enlloc.
-  let panell = null; // { el, conversa, control }
+  let panell = null; // { el, conversa (el que veu la IA, sense noms), control, codis, darrer }
 
-  function preguntesPantalla() {
+  function pantalla() {
     const parts = location.hash.replace(/^#\/?/, '').split('/');
     const crm = parts[0] === 'crm';
-    return preguntes(crm ? `crm/${parts[1] || ''}` : parts[0], crm ? parts[2] : parts[1]);
+    return { ruta: crm ? `crm/${parts[1] || ''}` : parts[0], id: crm ? parts[2] : parts[1] };
+  }
+  function preguntesPantalla() {
+    const { ruta, id } = pantalla();
+    const generals = preguntes(ruta, id);
+    const ent = Consultes.obert(ruta, id);
+    if (ent && ent.tipus === 'alumne') return ["Qui és el tutor d'empresa d'aquest alumne?", 'Revisa aquest acord', generals[0]];
+    if (ent) return ["Quins alumnes té aquesta empresa?", ...generals.slice(0, 2)];
+    if (['panell', 'practiques', 'seguiment', 'alumnat'].includes(ruta)) return ['Quins acords tenen coses pendents?', 'Quines pràctiques acaben aviat?', 'Quins alumnes estan sense empresa?', generals[0]];
+    return generals;
   }
 
   function tancar() {
@@ -201,19 +206,19 @@ const IA = (() => {
         <div data-error role="alert"></div>
         <label for="ia-pregunta" class="ocult-visual">Pregunta</label>
         <textarea id="ia-pregunta" rows="3" placeholder="Escriu la pregunta" maxlength="4000"></textarea>
-        <div class="acciones"><small class="tenue">Sense noms, DNI, correus ni telèfons.</small>
+        <div class="acciones"><small class="tenue">Els noms del portal no arriben a la IA.</small>
           <button type="submit" class="boton">Envia</button></div>
       </form>`;
     document.body.appendChild(el);
     document.body.classList.add('amb-ia');
-    panell = { el, conversa: [], control: null };
+    panell = { el, conversa: [], control: null, codis: Consultes.codis(), darrer: null };
     const aquest = panell;
     const $ = (s) => el.querySelector(s);
     const text = $('textarea');
     const envia = $('[type=submit]');
     const xat = $('.conversa-ia');
     const mostrarError = (m) => { $('[data-error]').innerHTML = m ? `<div class="nota nota-critic">${esc(m)}</div>` : ''; };
-    /** Retorna la pregunta si es pot fer servir; si no, llança l'error que cal mostrar. */
+    /** Pregunta per a una pestanya nova: allà no es poden canviar els noms per codis. Llança l'error que cal mostrar. */
     const preguntaValida = () => {
       const q = text.value.trim();
       if (!q) throw new Error('Escriu la pregunta');
@@ -238,20 +243,48 @@ const IA = (() => {
       }
     }
 
-    async function preguntar() {
-      let q;
-      try { q = preguntaValida(); } catch (err) { mostrarError(err.message); return; }
-      mostrarError('');
-      const missatges = [...aquest.conversa, { rol: 'user', text: q }];
+    /** Afegeix la pregunta i un requadre per a la resposta. */
+    function nouTorn(q, html) {
       const bloc = document.createElement('div');
-      bloc.innerHTML = `<div class="missatge-ia meu">${esc(q)}</div><div class="missatge-ia"><p class="tenue">Pensant…</p></div>`;
+      bloc.innerHTML = `<div class="missatge-ia meu">${esc(q)}</div><div class="missatge-ia">${html}</div>`;
       xat.appendChild(bloc);
-      const caixa = bloc.lastElementChild;
       bloc.scrollIntoView({ block: 'start' });
       text.value = '';
-      envia.textContent = 'Atura';
       $('[data-nova]').hidden = false;
       $('.preguntes-ia').hidden = true;
+      return bloc;
+    }
+
+    async function preguntar(q = text.value.trim(), opcions = {}) {
+      if (!q) { mostrarError('Escriu la pregunta'); return; }
+      const id = identificador(q);
+      if (id) { mostrarError(`Sembla que la pregunta porta ${id}. Treu-ho i torna-ho a provar.`); return; }
+      mostrarError('');
+      const r = Consultes.analitzar(q, { ...pantalla(), darrer: aquest.darrer, codis: aquest.codis, ...opcions });
+      if (r.tipus === 'triar') {
+        const bloc = nouTorn(q, `<p>Hi ha més d'un registre que coincideix amb «${esc(r.mencio)}». Quin vols dir?</p><div class="tria-ia">${r.candidats.map((c, i) => `<button type="button" class="boton mini secundario" data-tria="${i}">${esc(c.nom)} <small>${esc(Consultes.descripcio(c))}</small></button>`).join('')}</div>`);
+        bloc.querySelectorAll('[data-tria]').forEach((b) => {
+          b.onclick = () => { if (aquest.control) return; bloc.remove(); preguntar(q, { ...opcions, triats: { ...opcions.triats, [Consultes.clau(r.mencio)]: r.candidats[b.dataset.tria] } }); };
+        });
+        return;
+      }
+      if (r.tipus === 'desconegut') {
+        const bloc = nouTorn(q, `<p>No he trobat «${esc(r.nom)}» al portal. Comprova com està escrit al full, amb nom i cognom.</p><button type="button" class="boton mini secundario" data-general>No és un nom: pregunta-ho a la IA</button>`);
+        bloc.querySelector('[data-general]').onclick = () => { if (aquest.control) return; bloc.remove(); preguntar(q, { ...opcions, segur: true }); };
+        return;
+      }
+      if (r.ent || r.tipus === 'ia') aquest.darrer = r.ent;
+      if (r.tipus === 'local') { nouTorn(q, `${r.html}<small class="tenue">Dades del portal, sense IA.</small>`); return; }
+      await preguntarIA(q, r);
+    }
+
+    async function preguntarIA(q, r) {
+      const missatges = [...aquest.conversa, { rol: 'user', text: r.text }];
+      const bloc = nouTorn(q, '<p class="tenue">Pensant…</p>');
+      if (r.html) bloc.lastElementChild.insertAdjacentHTML('beforebegin', `<div class="missatge-ia comprovat-ia">${r.html}<small class="tenue">Comprovat pel portal, sense IA.</small></div>`);
+      const caixa = bloc.lastElementChild;
+      const pinta = (t) => aHtml(aquest.codis.restaura(t));
+      envia.textContent = 'Atura';
       const control = new AbortController();
       aquest.control = control;
       let resposta = '';
@@ -259,17 +292,17 @@ const IA = (() => {
       try {
         await demanar(missatges, (d) => {
           if (d.fonts) fonts = d.fonts;
-          if (d.text) { resposta += d.text; caixa.innerHTML = aHtml(resposta); }
+          if (d.text) { resposta += d.text; caixa.innerHTML = pinta(resposta); }
         }, control.signal);
         if (!resposta.trim()) throw new Error('La IA no ha respost res');
         if (fonts.length) caixa.insertAdjacentHTML('beforeend', `<details class="fonts-ia"><summary>Documents consultats (${fonts.length})</summary><ul>${fonts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></details>`);
         aquest.conversa = [...missatges, { rol: 'assistant', text: resposta }].slice(-MAX_CONVERSA);
       } catch (err) {
         if (control.signal.aborted) {
-          caixa.innerHTML = `${aHtml(resposta)}<p class="tenue">Aturada.</p>`;
+          caixa.innerHTML = `${pinta(resposta)}<p class="tenue">Aturada.</p>`;
         } else {
           // Un TypeError és que no s'ha pogut arribar al servei
-          caixa.innerHTML = `${aHtml(resposta)}<div class="nota nota-critic">${esc(err instanceof TypeError ? "No s'ha pogut connectar amb la IA de l'estació." : err.message)}</div>`;
+          caixa.innerHTML = `${pinta(resposta)}<div class="nota nota-critic">${esc(err instanceof TypeError ? "No s'ha pogut connectar amb la IA de l'estació." : err.message)}</div>`;
           if (!text.value) text.value = q;
         }
       }
