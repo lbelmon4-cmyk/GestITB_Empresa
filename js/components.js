@@ -16,6 +16,10 @@ const C = (() => {
     'Validat': 'ok', 'Lliurat': 'info', 'Pendent': 'aviso', "No s'aplica": 'neutro',
     // CRM
     'Identificada': 'neutro', 'Contactada': 'info', 'Interessada': 'info', 'Negociant conveni': 'aviso', 'Col·laboradora': 'ok', 'Descartada': 'critico',
+    'Lead': 'neutro', 'Primer contacte enviat': 'info', 'Contacte': 'info', 'Reunió': 'aviso', 'Proposta enviada': 'aviso', 'Proposta acceptada': 'ok',
+    'Formalitzada': 'ok', 'Tancada sense acord': 'critico',
+    // comunicacions, pendents i identitat
+    'Revisat': 'info', 'Enviat': 'ok', 'Rebuda': 'aviso', 'Atesa': 'neutro', 'Obert': 'info', 'Pausat': 'neutro', 'Fet': 'ok', 'Aprovada': 'ok',
     // candidatures i ofertes
     'Presentada': 'neutro', 'En procés': 'info', 'Entrevista': 'aviso', 'Finalista': 'info', 'Seleccionat/da': 'ok', 'Rebutjada': 'critico',
     'Esborrany': 'neutro', 'Pendent de validar': 'aviso', 'Proposat': 'aviso', 'Acceptat': 'ok', 'Publicada': 'ok', 'Tancada': 'neutro',
@@ -103,7 +107,7 @@ const C = (() => {
       let filas = config.filas;
       (config.filtros || []).forEach((fl, i) => {
         const v = st.filtros[i];
-        if (v) filas = filas.filter((f) => String(fl.valor ? fl.valor(f) : f[fl.clave]) === v);
+        if (v) filas = filas.filter((f) => [].concat(fl.valor ? fl.valor(f) : f[fl.clave]).map(String).includes(v));
       });
       if (st.q) filas = filas.filter((f) => U.coincide(config.buscar ? config.buscar(f) : Object.values(f).join(' '), st.q));
       if (st.orden) {
@@ -191,7 +195,7 @@ const C = (() => {
         const marcados = String(val).split(/[;,]/).map((x) => x.trim()).filter(Boolean);
         control = `<div class="checks" id="${id}">${c.opciones.map((o) => `<label class="check"><input type="checkbox" name="${c.clave}" value="${esc(o)}" ${marcados.includes(o) ? 'checked' : ''}> ${esc(o)}</label>`).join('')}</div>`;
       } else if (c.tipo === 'textarea') {
-        control = `<textarea id="${id}" name="${c.clave}" rows="3" ${req}>${esc(val)}</textarea>`;
+        control = `<textarea id="${id}" name="${c.clave}" rows="${c.filas || 3}" ${req}>${esc(val)}</textarea>`;
       } else {
         control = `<input id="${id}" name="${c.clave}" type="${c.tipo || 'text'}" value="${esc(c.tipo === 'date' ? U.iso(val) : val)}" ${req} ${c.min !== undefined ? `min="${c.min}"` : ''} ${c.max !== undefined ? `max="${c.max}"` : ''} ${c.tipo === 'number' ? `step="${c.step || 'any'}"` : ''} ${c.lista ? `list="${id}-lista"` : ''}>`
           + (c.lista ? `<datalist id="${id}-lista">${c.lista.map((o) => `<option value="${esc(o)}">`).join('')}</datalist>` : '');

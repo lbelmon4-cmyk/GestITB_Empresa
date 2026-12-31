@@ -7,8 +7,8 @@ const App = (() => {
   // Menú i rutes de cada perfil. La primera ruta és la pàgina d'inici.
   const MENUS = {
     admin: [
-      { items: [['panell', 'Panell']] },
-      { grup: "CRM d'empreses", items: [['crm/prospeccio', 'Prospecció'], ['crm/empreses', 'Empreses']] },
+      { items: [['panell', 'Panell'], ['jornada', 'La meva jornada'], ['identitat', 'Identitat del centre']] },
+      { grup: "CRM d'empreses", items: [['crm/empreses', "Cartera d'empreses"], ['crm/prospeccio', 'Prospecció'], ['comunicacions', 'Comunicacions']] },
       { grup: 'Ofertes', items: [['ofertes', 'Ofertes']] },
       { grup: 'Alumnat', items: [['alumnat', 'Alumnat per cicle'], ['practiques', 'Acords'], ['seguiment', 'Seguiment']] },
       { grup: 'Sistema', items: [['festius', 'Calendari escolar'], ['usuaris', 'Usuaris'], ['dades', 'Origen de dades']] },
@@ -32,8 +32,11 @@ const App = (() => {
 
   const RUTES = {
     panell: ['Panell de coordinació', V.panell],
+    jornada: ['La meva jornada', V.jornada],
+    identitat: ['Identitat del centre', V.identitat],
+    comunicacions: ['Comunicacions', V.comunicacions],
     'crm/prospeccio': ["Prospecció d'empreses", V.prospeccio],
-    'crm/empreses': ['Empreses', V.empreses],
+    'crm/empreses': ["Cartera d'empreses", V.empreses],
     'crm/acollint': ['Empreses que acullen alumnat', V.acollint],
     'crm/empresa': ['Empresa', V.empresa],
     ofertes: ['Ofertes de pràctiques', V.ofertes],

@@ -16,6 +16,7 @@ a [`data/GestITB_Practiques.xlsx`](data/GestITB_Practiques.xlsx).
 | `Tutors` | Tutors de pràctiques de l'institut | Llegeix noms, cicles i hores. Afegeix la columna `Correu` per poder entrar al portal. |
 | `SMX`, `ASIX`, `DAM`, `DAMv`, `DAWe`, `A3D` | Alumnat de cada cicle: marques, estat, nota, tutor/a, empresa, tutor/a d'empresa, dates i seguiment mensual (A/T) | L'alumnat ve donat: el portal **no hi crea files**. En una fila existent només escriu les columnes A a H (de Dossier a Alta SBID), Estat i de la R en endavant; **mai de la J a la Q** (Alumne, Correu, Grup, Formulari, RAs no superats, Nota i Faltes), que venen d'altres fulls. Les empreses no veuen RAs, Nota ni Faltes. La fila canvia en crear l'acord (Estat, Empresa, Tutors, Tutor empresa, Data inici i Data fi), quan s'accepta el calendari (Data inici i Data fi del calendari), amb l'alta a sBID i amb el seguiment mensual F/P/A. Només l'alumnat amb el formulari complet pot tenir acord. Cada acord (pràctica) ha de tenir obligatòriament un/a tutor/a de l'institut (`Tutors`) i un/a tutor/a d'empresa (de l'empresa triada, `import_empresa`). |
 | `Ofertes`, `Candidatures`, `Usuaris`, `Interaccions`, `Seguiments`, `Festius` (calendari escolar), `Calendaris` (calendari de cada acord) | Pestanyes pròpies del portal | Es creen soles si no hi són. |
+| `CRM_Empreses`, `CRM_Fases`, `CRM_Pendents`, `CRM_Comunicacions`, `Identitat_centre` | Empreses candidates i perfils, canvis de fase amb l'evidència, pendents, correus i respostes, i versions de la identitat del centre | Es creen soles el primer cop que s'hi desa. No afegeixen ni canvien cap columna de les altres pestanyes. |
 | `Portal_Empreses`, `Portal_Alumnes`, `Portal_Practiques`, `Portal_Tutors` | Camps del portal que no tenen columna a l'Excel (etapa del CRM, conveni, hores totals, signatures del REF 05 i REF 06, CV…) | Es creen soles. |
 
 Les columnes es troben **pel nom de la capçalera** (fila 1, o fila 3 a les pestanyes dels cicles), així que es poden
@@ -43,7 +44,11 @@ Si es configura Google (vegeu més avall), sota el formulari també apareix «In
 ## Funcionalitats
 
 - **Panell**: indicadors, alumnat per cicle i estat, tasques pendents (altes per validar, candidatures acceptades sense pràctica, pràctiques sense seguiment, convenis que caduquen, contactes vençuts), properes entrevistes i pràctiques que acaben aviat.
-- **CRM d'empreses**: llistat amb les columnes d'`import_empresa` (només lectura), prospecció en format Kanban (arrossegar entre etapes), agenda i historial de contactes, conveni i places, i llistat d'empreses que acullen alumnat ara mateix.
+- **La meva jornada**: cua amb els esborranys, respostes, seguiments, reunions, candidatures, convenis i revisions pendents, per responsable. Cada pendent obre el seu mòdul i desapareix quan es resol.
+- **Identitat del centre**: qüestionari (propòsit, perfils, modalitats, to, signatura, límits i fonts) amb un esborrany i versions aprovades que ja no es modifiquen. Les plantilles de correu fan servir la versió vigent.
+- **Cartera d'empreses**: empreses d'`import_empresa` i empreses candidates (a `CRM_Empreses`), amb filtres per perfil, fase i relació amb el centre. Quan una candidata omple el formulari, el portal suggereix la coincidència i es poden vincular.
+- **Prospecció**: tauler per fases (Lead, Primer contacte enviat, Contacte, Reunió, Proposta enviada, Proposta acceptada, Formalitzada, Tancada sense acord). Cada canvi demana data, responsable i evidència. Mentre una empresa no té cap canvi registrat, la fase surt de l'etapa antiga de `Portal_Empreses`.
+- **Comunicacions**: esborrany a partir d'una plantilla, revisió, obertura a Gmail i registre de l'enviament (una sola vegada), respostes vinculades al fil i recordatoris que s'aturen quan responen. **El portal no envia aquests correus ni llegeix cap bústia**: s'envien des del Gmail de cadascú i les respostes es registren a mà.
 - **Ofertes**: admin i empreses publiquen ofertes triant l'empresa, el cicle o cicles i la descripció. L'oferta només la veu l'alumnat d'aquests cicles i, en publicar-la, se li **envia un correu** (en mode demostració es mostra el correu que s'enviaria).
 - **Candidatures**: Presentada → En procés → Entrevista → Finalista → Seleccionat/da / Rebutjada. Des d'una candidatura seleccionada, admin crea l'acord amb un clic.
 - **Acords**: en crear-ne un s'envia un correu a l'alumne/a i a l'empresa. Hores totals per acord (per defecte 515 en Dual General i 1000 en Dual Intensiva).
@@ -82,6 +87,7 @@ js/llibre.js             Lectura i escriptura del full de coordinació (comparti
 js/regles.js             Permisos i validacions per perfil (compartit amb el servidor)
 js/dades.js              Capa de dades: xlsx de mostra o API d'Apps Script, i sessió
 js/components.js         Taules amb filtres, formularis, etiquetes d'estat…
+js/crm.js                Consultes del CRM: fases, pendents, coincidències i plantilles de correu
 js/vistes-*.js           Pantalles (CRM, ofertes, alumnat, panell…)
 js/consultes.js          Consultes del xat: troba registres, fa llistes i comprovacions, i prepara les dades sense noms per a la IA
 js/ia.js                 Botó «Pregunta a la IA» (admin): preguntes preparades i enllaç a l'assistent local
@@ -110,6 +116,12 @@ reconeixen pel correu del full; les empreses demanen accés des del portal i adm
 
 **Correus de noves ofertes.** S'envien des del compte que ha implementat l'script, en còpia oculta i en grups de 50.
 Google limita els destinataris diaris: uns 100 amb un compte de Gmail i 1.500 amb Google Workspace.
+
+## Actualitzar l'Apps Script
+
+Quan canvia la carpeta `apps-script/`, cal copiar els fitxers a l'editor (Extensions › Apps Script), desar i publicar-los a
+*Implementa › Gestiona les implementacions › Edita (llapis) › Versió: Versió nova › Implementa*. Així l'URL no canvia. Fins que no es fa,
+les pantalles del CRM avisen que només es poden consultar.
 
 ## La IA de l'estació
 

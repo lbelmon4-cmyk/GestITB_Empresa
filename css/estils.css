@@ -166,7 +166,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--primari); outlin
 .progreso.retraso small { color: var(--critico); font-weight: 600; }
 
 /* ---------- Kanban de prospecció ---------- */
-.kanban { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(240px, 1fr); gap: .9rem; overflow-x: auto; padding-bottom: .5rem; margin-bottom: 1.2rem; }
+.kanban { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(190px, 1fr); gap: .9rem; overflow-x: auto; padding-bottom: .5rem; margin-bottom: 1.2rem; }
 .columna { background: var(--superficie-2); border-radius: var(--radi); padding: .6rem; display: flex; flex-direction: column; gap: .6rem; min-height: 200px; border: 2px dashed transparent; }
 .columna.soltar { border-color: var(--primari); background: var(--primari-suau); }
 .columna > header { display: flex; justify-content: space-between; align-items: center; padding: .1rem .2rem; }
@@ -399,3 +399,17 @@ button.dia:hover { outline: 2px solid var(--info); outline-offset: 1px; }
 .comprovat-ia { border-left: 3px solid var(--primari); padding-left: .8rem; }
 .tria-ia { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; }
 .tria-ia .boton { white-space: normal; text-align: left; }
+
+/* Jornada, comunicacions i identitat del centre */
+.pendents { list-style: none; margin: 0; padding: 0; }
+.pendent { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; padding: .6rem 0; }
+.pendent + .pendent { border-top: 1px solid var(--vora); }
+.pendent > div:first-child { flex: 1 1 260px; min-width: 0; }
+.missatge .cos-missatge { background: var(--superficie-2); border-radius: 8px; padding: .8rem; overflow-wrap: anywhere; }
+.missatge.destacat { border-color: var(--primari); }
+.missatge > details { margin-bottom: .8rem; }
+.form-identitat { display: flex; flex-direction: column; gap: 1rem; align-items: stretch; max-width: 760px; }
+.form-identitat > .boton { align-self: flex-start; }
+details > summary { cursor: pointer; color: var(--primari); }
+.ficha-kanban .propera { color: var(--text); }
+

@@ -111,6 +111,16 @@ function doPost(e) {
       });
     }
 
+    // Diversos desaments del CRM en una sola petició: o es desen tots o cap
+    if (accio === 'desarLot') {
+      return ambBloqueig_(function () {
+        var tot = llegirTot_();
+        var r = Regles.desarLot(LLIBRE_, tot, Regles.resoldreUsuari(tot, email), cos.files);
+        aplicarOps_(r.ops);
+        return { ids: r.ids };
+      });
+    }
+
     if (accio === 'esborrar') {
       return ambBloqueig_(function () {
         var tot = llegirTot_();

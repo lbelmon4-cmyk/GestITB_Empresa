@@ -22,6 +22,7 @@ const D = (() => {
   let usuari = null;
   let origen = '';
   let darrerAvis = null; // correu de nova oferta enviat (api) o simulat (demo) en el darrer desament
+  let crmDisponible = mode === 'demo'; // l'Apps Script publicat ja coneix les pestanyes del CRM?
   let darrerAcord = null; // correu de nou acord enviat (api) o simulat (demo) en el darrer desament
 
   // ---------- Utilitats internes ----------
@@ -151,6 +152,7 @@ const D = (() => {
     if (mode === 'demo') { recalcular(); return usuari; }
     const r = await api('sessio');
     usuari = r.usuari; origen = 'Full de càlcul de Google';
+    crmDisponible = !!(r.dades && r.dades.CRM_Fases);
     indexar(netejar(r.dades || {}));
     return usuari;
   }
@@ -236,6 +238,21 @@ const D = (() => {
       await recarregar();
     }
     return perId(taula, desada.id) || desada;
+  }
+
+  const AVIS_SERVIDOR = "Falta actualitzar l'Apps Script del full de càlcul: fins llavors, aquí es pot consultar però no desar.";
+  /** Desa diversos registres del CRM alhora ([{taula, fila}]): o tots o cap. Retorna els ids. */
+  async function desarLot(files) {
+    if (!crmDisponible) throw new Error(AVIS_SERVIDOR);
+    if (mode === 'demo') {
+      const r = Regles.desarLot(llibre, tot, usuari, files);
+      aplicarOps(r.ops);
+      recalcular();
+      return r.ids;
+    }
+    const r = await api('desarLot', { files });
+    await recarregar();
+    return r.ids;
   }
 
   async function esborrar(taula, id) {
@@ -334,13 +351,11 @@ const D = (() => {
     return actives ? 'En procés de selecció' : 'Sense empresa';
   }
 
-  const ETAPES_CRM = ['Identificada', 'Contactada', 'Interessada', 'Negociant conveni', 'Col·laboradora', 'Descartada'];
   const CICLES = ['SMX', 'ASIX', 'DAM', 'DAMV', 'A3D', 'DAW'];
   const cicles = () => [...new Set([...CICLES, ...taula('Cicles').map((c) => c.codi).filter(Boolean)])];
 
   const placesOcupades = (empresaId) => practiquesEmpresa(empresaId).filter((p) => p.estat === 'En curs' || p.estat === "Pendent d'inici").length;
   const darrerSeguiment = (practicaId) => U.ordenar(taula('Seguiments').filter((s) => s.practica_id === practicaId), 'data', -1)[0] || null;
-  const darreraInteraccio = (empresaId) => U.ordenar(taula('Interaccions').filter((s) => s.empresa_id === empresaId), 'data', -1)[0] || null;
 
   /** Hores que haurien de dur fetes avui, repartides de manera lineal. */
   function horesPrevistes(p) {
@@ -355,10 +370,10 @@ const D = (() => {
   const candidaturesOferta = (id) => taula('Candidatures').filter((c) => c.oferta_id === id);
 
   return {
-    get mode() { return mode; }, get usuari() { return usuari; }, get origen() { return origen; }, get darrerAvis() { return darrerAvis; }, get darrerAcord() { return darrerAcord; },
-    ESTATS_ALUMNE, ETAPES_CRM, CICLES, cicles,
-    iniciar, recarregar, entrar, entrarAmbContrasenya, canviarContrasenya, sortir, desar, esborrar, registrarEmpresa, registrarAlumne, importarXlsx, exportarXlsx, restablirDemo, usuarisDemo,
+    get mode() { return mode; }, get crmDisponible() { return crmDisponible; }, AVIS_SERVIDOR, get usuari() { return usuari; }, get origen() { return origen; }, get darrerAvis() { return darrerAvis; }, get darrerAcord() { return darrerAcord; },
+    ESTATS_ALUMNE, CICLES, cicles,
+    iniciar, recarregar, entrar, entrarAmbContrasenya, canviarContrasenya, sortir, desar, desarLot, esborrar, registrarEmpresa, registrarAlumne, importarXlsx, exportarXlsx, restablirDemo, usuarisDemo,
     taula, perId, nomAlumne, nomAlumneId, nomTutor, nomEmpresa, practiquesAlumne, practiquesEmpresa, practicaActual, estatAlumne,
-    placesOcupades, darrerSeguiment, darreraInteraccio, horesPrevistes, tutorsCentre, candidaturesOferta,
+    placesOcupades, darrerSeguiment, horesPrevistes, tutorsCentre, candidaturesOferta,
   };
 })();
