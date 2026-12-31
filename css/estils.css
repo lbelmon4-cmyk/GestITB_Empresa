@@ -374,9 +374,24 @@ button.dia:hover { outline: 2px solid var(--info); outline-offset: 1px; }
 /* Pregunta a la IA */
 .preguntes-ia { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; margin: .8rem 0; }
 .preguntes-ia .boton { white-space: normal; text-align: left; }
-#ia-error .nota { margin: .7rem 0 0; }
-.contenido-ventana > .acciones { margin: .8rem 0; }
 .config-ia { border-top: 1px solid var(--vora); padding-top: .8rem; }
 .config-ia summary { cursor: pointer; font-weight: 600; color: var(--primari); }
 /* Al mòbil no hi ha la IA de l'estació: el botó hi sobraria */
 @media (max-width: 760px) { #b-ia { display: none; } }
+.panell-ia { position: fixed; inset: 0 0 0 auto; width: min(440px, 100vw); z-index: 15; display: flex; flex-direction: column; background: var(--superficie); border-left: 1px solid var(--vora); box-shadow: 0 0 30px rgba(0, 0, 0, .15); }
+.panell-ia header { display: flex; align-items: center; gap: .6rem; padding: .9rem 1rem; border-bottom: 1px solid var(--vora); }
+.panell-ia header h2 { flex: 1; font-size: 1.05rem; }
+.panell-ia .cerrar { background: none; border: 0; font-size: 1.1rem; cursor: pointer; color: var(--text-2); }
+.cos-ia { flex: 1; min-height: 0; overflow-y: auto; padding: 1rem; }
+.missatge-ia { margin: 0 0 1rem; overflow-wrap: anywhere; }
+.missatge-ia.meu { background: var(--primari-suau); border-radius: 10px; padding: .6rem .8rem; white-space: pre-wrap; margin-left: 2rem; }
+.missatge-ia ul, .missatge-ia ol { padding-left: 1.4rem; margin: .4rem 0; }
+.missatge-ia p { margin: 0 0 .5rem; }
+.fonts-ia { font-size: .85rem; color: var(--text-2); }
+.escriu-ia { padding: .8rem 1rem; border-top: 1px solid var(--vora); }
+.escriu-ia textarea { width: 100%; resize: vertical; }
+.escriu-ia .acciones { justify-content: space-between; margin-top: .4rem; }
+.escriu-ia .nota { margin: 0 0 .6rem; }
+.ocult-visual { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (min-width: 1200px) { body.amb-ia .app { margin-right: 440px; } }
+@media print { .panell-ia { display: none; } body.amb-ia .app { margin-right: 0; } }

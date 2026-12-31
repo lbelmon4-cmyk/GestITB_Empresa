@@ -123,7 +123,7 @@ const App = (() => {
       ${IA.disponible() ? '<button type="button" class="boton mini" id="b-ia">Pregunta a la IA</button>' : ''}
       ${u.usuari_id ? '<button type="button" class="boton mini secundario" id="b-contrasenya">Contrasenya</button>' : ''}
       <button type="button" class="boton mini secundario" id="b-surt">Surt</button>`;
-    $('b-surt').onclick = () => { D.sortir(); location.hash = ''; mostrarEntrada(); };
+    $('b-surt').onclick = () => { IA.tancar(); D.sortir(); location.hash = ''; mostrarEntrada(); };
     if (IA.disponible()) $('b-ia').onclick = () => IA.obrir();
     if (u.usuari_id) $('b-contrasenya').onclick = () => formContrasenya();
     $('origen-dades').innerHTML = `${D.mode === 'demo' ? '<span class="chip chip-aviso"><span aria-hidden="true">!</span>Mode demostració</span>' : ''}<small>${esc(D.origen)}</small>`;

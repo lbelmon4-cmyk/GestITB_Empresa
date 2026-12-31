@@ -52,7 +52,7 @@ Si es configura Google (vegeu més avall), sota el formulari també apareix «In
 - **Google Drive (pendent)**: on s'hauran de crear les carpetes dels acords i pujar-hi el calendari acceptat i els documents signats, el portal mostra l'avís «Connexió amb Drive pendent».
 - **Alumnat per cicle** (SMX, ASIX, DAM, DAMV, A3D, DAW): nom, correu, estat actual, empresa, tutor/a, tutor/a d'empresa, data d'inici, data final i estat del formulari, amb cerca, filtres i exportació a CSV. La fitxa mostra les dades de la pestanya del cicle, el formulari i el seguiment mensual.
 - **Pràctiques i seguiment**: progrés d'hores (amb avís de retard), incidències obertes i pràctiques sense seguiment recent.
-- **Pregunta a la IA** (només admin): obre l'assistent local de l'estació (Open WebUI) en una pestanya nova amb una pregunta preparada segons la pantalla. Només funciona des del navegador de l'estació. El portal no hi envia dades: la pregunta només porta cicle, modalitat i hores, i no s'obre si s'hi detecta un nom del portal, un DNI, un correu o un telèfon. L'enllaç de l'assistent s'enganxa una vegada a la mateixa finestra i es desa només en aquell navegador; no hi ha cap clau.
+- **Pregunta a la IA** (només admin): xat amb l'assistent local de l'estació (Open WebUI) en un panell del portal, amb preguntes preparades segons la pantalla. Només funciona des del navegador de l'estació, amb el servei d'IA instal·lat (vegeu més avall). No s'hi envien dades del full: les preguntes preparades només porten cicle, modalitat i hores, i no s'envia si s'hi detecta un nom del portal, un DNI, un correu o un telèfon. La conversa no es desa. Si el servei no respon, la pregunta es pot obrir a l'Open WebUI en una pestanya nova.
 - **Dades**: descàrrega de totes les dades en xlsx i, en mode demostració, càrrega d'un altre xlsx.
 
 ## Provar-ho (mode demostració)
@@ -83,11 +83,12 @@ js/components.js         Taules amb filtres, formularis, etiquetes d'estat…
 js/vistes-*.js           Pantalles (CRM, ofertes, alumnat, panell…)
 js/ia.js                 Botó «Pregunta a la IA» (admin): preguntes preparades i enllaç a l'assistent local
 js/app.js                Entrada, menú per perfil i navegació
+estacio/servei_ia.py     Servei de l'estació que passa les preguntes del portal a l'Open WebUI i en guarda la clau
 apps-script/             Servidor per a Google Apps Script (Codi.gs, Llibre.gs, Regles.gs, appsscript.json)
 data/GestITB_Practiques.xlsx  Dades de mostra inventades, en el format del full de coordinació
 data/plantilla_coordinacio.xlsx  Plantilla buida del full de coordinació (base del generador)
 scripts/generar_dades.py Regenera l'xlsx i js/dades-demo.js amb dades inventades
-scripts/construir.py     Copia js/llibre.js i js/regles.js a apps-script/
+scripts/construir.py     Copia js/llibre.js i js/regles.js a apps-script/ i actualitza les versions (?v=…) d'index.html: executa'l abans de publicar qualsevol canvi de js/ o css/
 ```
 
 ## Connectar-ho al Full de càlcul de Google
@@ -106,6 +107,16 @@ reconeixen pel correu del full; les empreses demanen accés des del portal i adm
 
 **Correus de noves ofertes.** S'envien des del compte que ha implementat l'script, en còpia oculta i en grups de 50.
 Google limita els destinataris diaris: uns 100 amb un compte de Gmail i 1.500 amb Google Workspace.
+
+## La IA de l'estació
+
+El portal és públic i no pot guardar claus. `estacio/servei_ia.py` corre a l'estació, desa la clau de l'Open WebUI en un
+fitxer que només pot llegir el teu usuari i només accepta peticions fetes des de l'adreça del portal. No desa ni registra res.
+
+1. A l'Open WebUI, activa les claus API al tauler d'administració i crea'n una al teu compte.
+2. A l'estació: `python3 servei_ia.py installa`, i enganxa-hi la clau.
+
+`python3 servei_ia.py comprova` diu si tot respon i `desinstalla` ho treu tot. Si el portal canvia d'adreça, cal canviar `ORIGEN` al fitxer.
 
 ## Privadesa
 
