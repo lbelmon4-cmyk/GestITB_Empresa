@@ -1,13 +1,15 @@
 /*
- * «Pregunta a la IA» (només admin): obre l'assistent local de l'estació (Open WebUI) amb una pregunta preparada
- * segons la pantalla. El portal no parla amb la IA ni en rep res: només obre un enllaç en una pestanya nova, i per
- * això no cal cap clau. La pregunta viatja a l'adreça (i queda a l'historial del navegador): no hi pot anar cap
- * dada personal. Els textos preparats només porten cicle, modalitat i hores.
+ * «Pregunta a la IA» (només admin): xat amb l'assistent de l'estació en un panell del portal.
+ * El portal és públic i no guarda cap clau: parla amb un petit servei de l'estació (estacio/servei_ia.py), que té la
+ * clau de l'Open WebUI i només accepta peticions des del portal. Si no respon, la pregunta es pot fer en una pestanya nova.
+ * No s'hi envien dades del full. Els textos preparats només porten cicle, modalitat i hores.
  */
 const IA = (() => {
   const { esc } = U;
   const CLAU_ENLLAC = 'gestitb-ia-enllac';
   const ENLLAC_PER_DEFECTE = 'http://localhost:3000/';
+  const SERVEI = 'http://localhost:8770';
+  const MAX_CONVERSA = 12; // missatges anteriors que s'envien amb cada pregunta
   const EQUIP_PROPI = ['localhost', '127.0.0.1', '[::1]'];
 
   // ---------- Enllaç de l'assistent (es desa només en aquest navegador) ----------
@@ -26,7 +28,6 @@ const IA = (() => {
   function enllac() {
     try { return netejarEnllac(localStorage.getItem(CLAU_ENLLAC)); } catch (e) { return ENLLAC_PER_DEFECTE; }
   }
-  const teAssistent = (href) => new URL(href).searchParams.has('model');
   function adreca(href, pregunta) {
     const u = new URL(href);
     u.searchParams.set('q', pregunta);
@@ -103,29 +104,115 @@ const IA = (() => {
     return noms.some((n) => { const k = net(n); return k.trim().includes(' ') && t.includes(k); }) ? "el nom d'una persona del portal" : '';
   }
 
-  // ---------- Finestra ----------
-  function obrir() {
+  const obrirPestanya = (url) => { window.open(url, '_blank', 'noopener,noreferrer'); };
+
+  // ---------- Resposta de la IA ----------
+  /** Markdown bàsic a HTML. Tot el text s'escapa primer: la resposta no pot posar cap etiqueta a la pàgina. */
+  function aHtml(text) {
+    const linia = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    const out = [];
+    let llista = '';
+    const tanca = () => { if (llista) { out.push(`</${llista}>`); llista = ''; } };
+    String(text).split('\n').forEach((l) => {
+      const punt = l.match(/^\s*(?:([-*•])|(\d+)[.)])\s+(.*)$/);
+      if (punt) {
+        const tipus = punt[1] ? 'ul' : 'ol';
+        if (llista !== tipus) { tanca(); out.push(tipus === 'ol' ? `<ol start="${Number(punt[2])}">` : '<ul>'); llista = tipus; }
+        out.push(`<li>${linia(punt[3])}</li>`);
+        return;
+      }
+      if (!l.trim()) return; // una línia buida no talla la numeració
+      tanca();
+      const titol = l.match(/^#{1,6}\s+(.*)$/);
+      out.push(titol ? `<p><strong>${esc(titol[1].replace(/\*\*/g, ''))}</strong></p>` : `<p>${linia(l)}</p>`);
+    });
+    tanca();
+    return out.join('');
+  }
+
+  /** Envia la conversa al servei de l'estació i crida rebut({text | fonts}) a mesura que arriba la resposta. */
+  async function demanar(missatges, rebut, senyal) {
+    const r = await fetch(`${SERVEI}/pregunta`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'omit', signal: senyal, body: JSON.stringify({ missatges }),
+    });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Error ${r.status}`);
+    const lector = r.body.pipeThrough(new TextDecoderStream()).getReader();
+    let pendent = '';
+    let acabat = false;
+    for (;;) {
+      const { value, done } = await lector.read();
+      if (done) break;
+      const linies = (pendent + value).split('\n');
+      pendent = linies.pop();
+      linies.filter(Boolean).forEach((l) => {
+        const d = JSON.parse(l);
+        if (d.error) throw new Error(d.error);
+        if (d.fi) acabat = true; else rebut(d);
+      });
+    }
+    if (!acabat) throw new Error("La resposta s'ha tallat");
+  }
+
+  // ---------- Panell ----------
+  // És fora de #vista: es pot canviar de pantalla del portal sense perdre la conversa. No es desa enlloc.
+  let panell = null; // { el, conversa, control }
+
+  function preguntesPantalla() {
     const parts = location.hash.replace(/^#\/?/, '').split('/');
     const crm = parts[0] === 'crm';
-    const llista = preguntes(crm ? `crm/${parts[1] || ''}` : parts[0], crm ? parts[2] : parts[1]);
-    const actual = enllac();
-    C.ventana('Pregunta a la IA', `
-      <p class="tenue">Obre l'assistent de l'estació en una pestanya nova, amb la pregunta escrita. Només funciona des del navegador de l'estació.</p>
-      <div class="preguntes-ia">${llista.map((q) => `<button type="button" class="boton mini secundario" data-pregunta="${esc(q)}">${esc(q)}</button>`).join('')}</div>
-      <label class="campo" for="ia-pregunta"><span>Pregunta</span><textarea id="ia-pregunta" rows="4">${esc(llista[0])}</textarea>
-        <small>No hi escriguis noms, DNI, correus ni telèfons: la pregunta queda a l'historial del navegador.</small></label>
-      <div id="ia-error" role="alert"></div>
-      <div class="acciones"><button type="button" class="boton" id="ia-obre">Obre la IA</button>
-        <button type="button" class="boton secundario" id="ia-copia">Copia la pregunta</button></div>
-      <details class="config-ia" ${teAssistent(actual) ? '' : 'open'}><summary>Tria l'assistent</summary>
-        <p class="tenue">Es fa una sola vegada. A l'Open WebUI: Espai de treball › Models, menú ⋯ de l'assistent, «Copiar l'enllaç». Enganxa'l aquí. Es desa només en aquest navegador.
-          Sense aquest enllaç s'obre el model que l'Open WebUI tingui per defecte.</p>
-        <label class="campo" for="ia-enllac"><span>Enllaç de l'assistent</span><input id="ia-enllac" type="text" inputmode="url" value="${esc(actual)}"></label>
-      </details>`);
-    const $ = (id) => document.getElementById(id);
-    const text = $('ia-pregunta');
-    const mostrarError = (m) => { $('ia-error').innerHTML = m ? `<div class="nota nota-critic">${esc(m)}</div>` : ''; };
-    document.querySelectorAll('[data-pregunta]').forEach((b) => { b.onclick = () => { text.value = b.dataset.pregunta; mostrarError(''); text.focus(); }; });
+    return preguntes(crm ? `crm/${parts[1] || ''}` : parts[0], crm ? parts[2] : parts[1]);
+  }
+
+  function tancar() {
+    if (!panell) return;
+    if (panell.control) panell.control.abort();
+    panell.el.remove();
+    panell = null;
+    document.body.classList.remove('amb-ia');
+    window.removeEventListener('hashchange', pintarSuggeriments);
+  }
+
+  function pintarSuggeriments() {
+    const caixa = panell.el.querySelector('.preguntes-ia');
+    caixa.innerHTML = preguntesPantalla().map((q) => `<button type="button" class="boton mini secundario">${esc(q)}</button>`).join('');
+    const text = panell.el.querySelector('textarea');
+    caixa.querySelectorAll('button').forEach((b) => { b.onclick = () => { text.value = b.textContent; text.focus(); }; });
+  }
+
+  function obrir() {
+    if (panell) { panell.el.querySelector('textarea').focus(); return; }
+    const el = document.createElement('aside');
+    el.id = 'panell-ia';
+    el.className = 'panell-ia';
+    el.setAttribute('aria-label', 'Pregunta a la IA');
+    el.innerHTML = `<header><h2>Pregunta a la IA</h2>
+        <button type="button" class="boton mini secundario" data-nova hidden>Conversa nova</button>
+        <button type="button" class="cerrar" data-tanca aria-label="Tanca">✕</button></header>
+      <div class="cos-ia">
+        <div data-estat role="status"></div>
+        <div class="conversa-ia" aria-live="polite"></div>
+        <div class="preguntes-ia"></div>
+        <details class="config-ia"><summary>Fes la pregunta en una pestanya nova</summary>
+          <p class="tenue">Per a quan el xat del portal no respongui. A l'Open WebUI: Espai de treball › Models, menú ⋯ de l'assistent, «Copiar l'enllaç». Enganxa'l aquí una sola vegada; es desa només en aquest navegador.</p>
+          <label class="campo" for="ia-enllac"><span>Enllaç de l'assistent</span><input id="ia-enllac" type="text" inputmode="url" value="${esc(enllac())}"></label>
+          <button type="button" class="boton mini secundario" data-pestanya>Obre en una pestanya nova</button></details>
+      </div>
+      <form class="escriu-ia">
+        <div data-error role="alert"></div>
+        <label for="ia-pregunta" class="ocult-visual">Pregunta</label>
+        <textarea id="ia-pregunta" rows="3" placeholder="Escriu la pregunta" maxlength="4000"></textarea>
+        <div class="acciones"><small class="tenue">Sense noms, DNI, correus ni telèfons.</small>
+          <button type="submit" class="boton">Envia</button></div>
+      </form>`;
+    document.body.appendChild(el);
+    document.body.classList.add('amb-ia');
+    panell = { el, conversa: [], control: null };
+    const aquest = panell;
+    const $ = (s) => el.querySelector(s);
+    const text = $('textarea');
+    const envia = $('[type=submit]');
+    const xat = $('.conversa-ia');
+    const mostrarError = (m) => { $('[data-error]').innerHTML = m ? `<div class="nota nota-critic">${esc(m)}</div>` : ''; };
     /** Retorna la pregunta si es pot fer servir; si no, llança l'error que cal mostrar. */
     const preguntaValida = () => {
       const q = text.value.trim();
@@ -134,24 +221,81 @@ const IA = (() => {
       if (trobat) throw new Error(`Sembla que la pregunta porta ${trobat}. Treu-ho i torna-ho a provar.`);
       return q;
     };
-    $('ia-obre').onclick = () => {
+
+    async function comprovar() {
+      const estat = $('[data-estat]');
+      estat.innerHTML = '<p class="tenue">Connectant amb la IA de l\'estació… Si el navegador demana permís per accedir a les aplicacions d\'aquest dispositiu, permet-ho.</p>';
       try {
-        const q = preguntaValida();
-        const desti = netejarEnllac($('ia-enllac').value);
-        try { localStorage.setItem(CLAU_ENLLAC, desti); } catch (e) { /* sense espai: caldrà tornar-lo a enganxar */ }
-        mostrarError('');
-        window.open(adreca(desti, q), '_blank', 'noopener,noreferrer');
-      } catch (err) { mostrarError(err.message); }
-    };
-    $('ia-copia').onclick = async () => {
+        const r = await fetch(`${SERVEI}/estat`, { credentials: 'omit', cache: 'no-store' });
+        if (!r.ok) throw new Error(r.status);
+        const d = await r.json();
+        estat.innerHTML = `<p class="tenue">Assistent: <strong>${esc(d.assistent)}</strong>. Pot equivocar-se: comprova les dades importants.</p>`;
+      } catch (e) {
+        estat.innerHTML = `<div class="nota nota-aviso"><strong>No s'ha pogut connectar amb la IA.</strong> Comprova que ets al navegador de l'estació, que el servei d'IA hi està instal·lat i que has permès l'accés a les aplicacions del dispositiu. Mentrestant pots fer la pregunta en una pestanya nova.
+          <p><button type="button" class="boton mini" data-torna>Torna-ho a provar</button></p></div>`;
+        estat.querySelector('[data-torna]').onclick = comprovar;
+        $('.config-ia').open = true;
+      }
+    }
+
+    async function preguntar() {
       let q;
       try { q = preguntaValida(); } catch (err) { mostrarError(err.message); return; }
       mostrarError('');
-      try { await navigator.clipboard.writeText(q); C.aviso('Pregunta copiada'); } catch (e) { text.select(); mostrarError("No s'ha pogut copiar. Copia el text seleccionat amb Ctrl+C."); }
+      const missatges = [...aquest.conversa, { rol: 'user', text: q }];
+      const bloc = document.createElement('div');
+      bloc.innerHTML = `<div class="missatge-ia meu">${esc(q)}</div><div class="missatge-ia"><p class="tenue">Pensant…</p></div>`;
+      xat.appendChild(bloc);
+      const caixa = bloc.lastElementChild;
+      bloc.scrollIntoView({ block: 'start' });
+      text.value = '';
+      envia.textContent = 'Atura';
+      $('[data-nova]').hidden = false;
+      $('.preguntes-ia').hidden = true;
+      const control = new AbortController();
+      aquest.control = control;
+      let resposta = '';
+      let fonts = [];
+      try {
+        await demanar(missatges, (d) => {
+          if (d.fonts) fonts = d.fonts;
+          if (d.text) { resposta += d.text; caixa.innerHTML = aHtml(resposta); }
+        }, control.signal);
+        if (!resposta.trim()) throw new Error('La IA no ha respost res');
+        if (fonts.length) caixa.insertAdjacentHTML('beforeend', `<details class="fonts-ia"><summary>Documents consultats (${fonts.length})</summary><ul>${fonts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></details>`);
+        aquest.conversa = [...missatges, { rol: 'assistant', text: resposta }].slice(-MAX_CONVERSA);
+      } catch (err) {
+        if (control.signal.aborted) {
+          caixa.innerHTML = `${aHtml(resposta)}<p class="tenue">Aturada.</p>`;
+        } else {
+          // Un TypeError és que no s'ha pogut arribar al servei
+          caixa.innerHTML = `${aHtml(resposta)}<div class="nota nota-critic">${esc(err instanceof TypeError ? "No s'ha pogut connectar amb la IA de l'estació." : err.message)}</div>`;
+          if (!text.value) text.value = q;
+        }
+      }
+      if (aquest.control === control) { aquest.control = null; envia.textContent = 'Envia'; }
+    }
+
+    $('form').onsubmit = (e) => { e.preventDefault(); if (aquest.control) aquest.control.abort(); else preguntar(); };
+    text.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!aquest.control) preguntar(); } };
+    $('[data-tanca]').onclick = tancar;
+    $('[data-nova]').onclick = () => { tancar(); obrir(); };
+    $('[data-pestanya]').onclick = () => {
+      try {
+        const q = preguntaValida();
+        const desti = netejarEnllac($('#ia-enllac').value);
+        try { localStorage.setItem(CLAU_ENLLAC, desti); } catch (e) { /* sense espai: caldrà tornar-lo a enganxar */ }
+        mostrarError('');
+        obrirPestanya(adreca(desti, q));
+      } catch (err) { mostrarError(err.message); }
     };
+    window.addEventListener('hashchange', pintarSuggeriments);
+    pintarSuggeriments();
+    text.value = preguntesPantalla()[0];
     text.focus();
+    comprovar();
   }
 
   const disponible = () => !!D.usuari && D.usuari.rol === 'admin' && !D.usuari.pendent;
-  return { obrir, disponible, preguntes, dadaPersonal, netejarEnllac };
+  return { obrir, tancar, disponible, aHtml, preguntes, dadaPersonal, netejarEnllac };
 })();
