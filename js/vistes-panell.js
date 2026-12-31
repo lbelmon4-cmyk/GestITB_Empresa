@@ -51,7 +51,7 @@ window.Vistes = window.Vistes || {};
     const ofertesPerValidar = D.taula('Ofertes').filter((o) => o.estat === 'Pendent de validar');
     const acceptadesSensePractica = cands.filter((c) => c.estat === 'Seleccionat/da' && !ps.some((p) => p.alumne_id === c.alumne_id && p.empresa_id === (D.perId('Ofertes', c.oferta_id) || {}).empresa_id));
     const senseSeg = enCurs.filter((p) => { const s = D.darrerSeguiment(p.id); return !s || U.diasDesdeHoy(s.data) < -30; });
-    const vencuts = empreses.filter((e) => e.proper_contacte && U.diasDesdeHoy(e.proper_contacte) < 0 && e.etapa_crm !== 'Descartada');
+    const vencuts = empreses.filter((e) => e.proper_contacte && U.diasDesdeHoy(e.proper_contacte) < 0 && CRM.fase(e) !== 'Tancada sense acord');
     const entrevistes = U.ordenar(cands.filter((c) => c.entrevista_data && U.diasDesdeHoy(c.entrevista_data) >= 0 && ['Entrevista', 'Finalista'].includes(c.estat)), 'entrevista_data').slice(0, 6);
     const finals = U.ordenar(enCurs.filter((p) => U.diasDesdeHoy(p.data_fi) <= 21), 'data_fi');
 
@@ -74,7 +74,7 @@ window.Vistes = window.Vistes || {};
         ${C.kpi('En pràctiques', enCurs.length, `${U.pct(enCurs.length, alumnes.length)}% de l'alumnat`, 'practiques')}
         ${C.kpi('Encara sense empresa', senseEmpresa.length, `${senseEmpresa.filter((a) => D.estatAlumne(a.id) === 'En procés de selecció').length} en procés de selecció`, 'alumnat')}
         ${C.kpi('Ofertes publicades', D.taula('Ofertes').filter((o) => o.estat === 'Publicada').length, `${cands.filter((c) => !Regles.ESTATS_CANDIDATURA_TANCATS.includes(c.estat)).length} candidatures actives`, 'ofertes')}
-        ${C.kpi('Empreses col·laboradores', empreses.filter((e) => e.etapa_crm === 'Col·laboradora').length, `${empreses.filter((e) => !['Col·laboradora', 'Descartada'].includes(e.etapa_crm)).length} en prospecció`, 'crm/empreses')}
+        ${C.kpi('Empreses col·laboradores', empreses.filter((e) => CRM.fase(e) === 'Formalitzada').length, `${CRM.empreses().filter((e) => !['Formalitzada', 'Tancada sense acord'].includes(CRM.fase(e))).length} en prospecció`, 'crm/empreses')}
       </div>
       <div class="rejilla-2">
         ${C.tarjeta('Alumnat per cicle i estat', graficCicles(alumnes))}
@@ -193,6 +193,7 @@ window.Vistes = window.Vistes || {};
           ['Tutors', "Tutors de pràctiques de l'institut", D.tutorsCentre().length],
           ...Llibre.CICLES.map((c) => [Llibre.FULLS_CICLE[c.codi], `Alumnat de ${c.codi}: pràctica i seguiment mensual`, D.taula('Alumnes').filter((a) => a.cicle === c.codi).length]),
           ['Ofertes, Candidatures, Usuaris, Interaccions, Seguiments', 'Pestanyes pròpies del portal', ''],
+          ['CRM_Empreses, CRM_Fases, CRM_Pendents, CRM_Comunicacions, Identitat_centre', 'Pestanyes pròpies del portal: fases, pendents, comunicacions i identitat. Es creen soles', ''],
           ['Portal_Empreses, Portal_Alumnes, Portal_Practiques, Portal_Tutors', "Camps del portal sense columna a l'Excel (CRM, hores, CV…)", ''],
         ].map(([f, q, n]) => `<tr><td><strong>${esc(f)}</strong></td><td>${esc(q)}</td><td class="num">${n}</td></tr>`).join('')}</tbody></table>`)}`;
     el.querySelector('#b-exporta').onclick = () => D.exportarXlsx();

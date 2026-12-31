@@ -15,10 +15,11 @@
  */
 var Regles = (function () {
   var TAULES = ['Empreses', 'Interaccions', 'Alumnes', 'Tutors', 'Practiques', 'Seguiments', 'Documents', 'Ofertes', 'Candidatures', 'Usuaris', 'Cicles',
-    'Festius', 'Calendaris'];
+    'Festius', 'Calendaris', 'CRM_Empreses', 'CRM_Fases', 'CRM_Pendents', 'CRM_Comunicacions', 'Identitat_centre'];
   var PREFIXOS = { Empreses: 'E', Interaccions: 'I', Alumnes: 'A', Tutors: 'T', Practiques: 'P', Seguiments: 'S', Documents: 'D', Ofertes: 'O', Candidatures: 'C', Usuaris: 'U',
-    Festius: 'F', Calendaris: 'K' };
-  var AMPLADES = { Empreses: 2, Alumnes: 3, Practiques: 3, Tutors: 2, Ofertes: 3, Usuaris: 3, Interaccions: 4, Seguiments: 4, Documents: 4, Candidatures: 4, Festius: 3, Calendaris: 3 };
+    Festius: 'F', Calendaris: 'K', CRM_Empreses: 'CE', CRM_Fases: 'CF', CRM_Pendents: 'CP', CRM_Comunicacions: 'CM', Identitat_centre: 'IC' };
+  var AMPLADES = { Empreses: 2, Alumnes: 3, Practiques: 3, Tutors: 2, Ofertes: 3, Usuaris: 3, Interaccions: 4, Seguiments: 4, Documents: 4, Candidatures: 4, Festius: 3, Calendaris: 3,
+    CRM_Empreses: 4, CRM_Fases: 4, CRM_Pendents: 4, CRM_Comunicacions: 4 };
   var CODIS_CICLE = ['SMX', 'ASIX', 'DAM', 'DAMV', 'A3D', 'DAW'];
   // Dies del calendari escolar que no es treballa
   var TIPUS_FESTIU = ['Festiu', 'Vacances', 'Festiu no laboral'];
@@ -285,6 +286,7 @@ var Regles = (function () {
     }
 
     if (u.rol === 'admin' && !u.pendent) {
+      if (CAMPS_CRM[taula]) return desarCrm(tot, u, taula, existent, fila);
       if (taula === 'Alumnes') {
         // Alta: es crea la fila a la pestanya del cicle i la resposta a form_alumnat
         if (!existent) throw error("L'alumnat ve donat a les pestanyes dels cicles: el portal no hi afegeix files");
@@ -522,7 +524,7 @@ var Regles = (function () {
     var f = perId(tot[taula] || [], id);
     if (!f) throw error('No existeix el registre');
     if (taula === 'Alumnes') throw error("L'alumnat no s'esborra des del portal: es treu del full de coordinació");
-    if (u.rol === 'admin' && !u.pendent) return true;
+    if (u.rol === 'admin' && !u.pendent) return CAMPS_CRM[taula] ? esborrarCrm(tot, taula, f) : true;
     if (u.rol === 'empresa' && !u.pendent) {
       if (taula === 'Ofertes' && f.empresa_id === u.ref_id) {
         if (tot.Candidatures.some(function (c) { return c.oferta_id === id; })) throw error("L'oferta ja té candidatures: tanca-la en lloc d'esborrar-la");
@@ -562,6 +564,222 @@ var Regles = (function () {
     }
     var nom = text(dades.contacte).trim();
     return { empresa: nova, usuari: { id: nouId(tot, 'Usuaris'), email: email, rol: 'empresa', ref_id: empresa.id, nom: empresa.nom + (nom ? ' (' + nom + ')' : ''), estat: 'Pendent', data_alta: avuiIso() } };
+  }
+
+  // ======================= CRM, comunicacions i identitat del centre (només admin) =======================
+  // Tot es desa en pestanyes pròpies: res d'això no escriu a import_empresa, form_alumnat ni als cicles.
+  var FASES = ['Lead', 'Primer contacte enviat', 'Contacte', 'Reunió', 'Proposta enviada', 'Proposta acceptada', 'Formalitzada', 'Tancada sense acord'];
+  // Etapa antiga (Portal_Empreses) -> fase, per a les empreses que encara no tenen cap canvi de fase registrat
+  var FASE_ETAPA = { 'Identificada': 'Lead', 'Contactada': 'Primer contacte enviat', 'Interessada': 'Contacte', 'Negociant conveni': 'Proposta enviada',
+    'Col·laboradora': 'Formalitzada', 'Descartada': 'Tancada sense acord' };
+  var PERFILS = ['Sistemes', 'Desenvolupament', 'A3D i DAMv'];
+  var TIPUS_PENDENT = ['Seguiment', 'Reunió', 'Tasca'];
+  var ESTATS_PENDENT = ['Obert', 'Pausat', 'Fet'];
+  var CANALS = ['Correu', 'Trucada', 'Reunió', 'Visita', 'LinkedIn', 'Formulari', 'Altres'];
+  var CAMPS_CRM = {
+    CRM_Empreses: ['id', 'empresa_id', 'nom', 'cif', 'perfil', 'activitat', 'poblacio', 'web', 'contacte', 'carrec', 'email', 'telefon', 'places', 'origen',
+      'responsable_id', 'notes', 'data_alta'],
+    CRM_Fases: ['id', 'empresa_id', 'fase', 'fase_anterior', 'data', 'responsable_id', 'evidencia', 'canal', 'comunicacio_id', 'cita', 'participants', 'places',
+      'confirmat_per', 'pendent_firmar', 'referencia', 'reprendre', 'registrat_per', 'registrat_el'],
+    CRM_Pendents: ['id', 'empresa_id', 'tipus', 'titol', 'data', 'hora', 'participants', 'responsable_id', 'estat', 'comunicacio_id', 'notes', 'creat_per',
+      'data_creacio', 'data_tancament'],
+    CRM_Comunicacions: ['id', 'empresa_id', 'fil_id', 'sentit', 'plantilla', 'destinatari', 'assumpte', 'cos', 'estat', 'responsable_id', 'identitat_versio',
+      'tipus_resposta', 'data_rebuda', 'revisat_per', 'revisat_data', 'enviat_per', 'enviat_data', 'creat_per', 'data_creacio', 'data_actualitzacio'],
+    Identitat_centre: ['id', 'versio', 'estat', 'proposit', 'perfils', 'modalitats', 'to', 'signatura', 'limits', 'fonts', 'creat_per', 'data_creacio',
+      'data_actualitzacio', 'aprovat_per', 'aprovat_data'],
+  };
+  var TAULES_LOT = Object.keys(CAMPS_CRM).concat(['Interaccions', 'Empreses']);
+
+  /** Nom d'empresa comparable: sense accents, puntuació ni forma jurídica. */
+  function clauNom(v) { return slug(v).replace(/-(s-?l-?u?|s-?a-?u?|s-?c-?p|s-?c-?c-?l)$/, '').replace(/-/g, ''); }
+  function numId(f) { var m = /(\d+)$/.exec(text(f.id)); return m ? Number(m[1]) : 0; }
+  /** Id de l'empresa i de les candidates que s'hi han vinculat (la seva activitat és la mateixa). */
+  function idsEmpresa(tot, id) {
+    return [String(id)].concat((tot.CRM_Empreses || []).filter(function (x) { return x.empresa_id && x.empresa_id === id; }).map(function (x) { return x.id; }));
+  }
+  function historialFases(tot, id) {
+    var l = idsEmpresa(tot, id);
+    return (tot.CRM_Fases || []).filter(function (f) { return l.indexOf(f.empresa_id) !== -1; }).sort(function (a, b) { return numId(a) - numId(b); });
+  }
+  function faseActual(tot, id) {
+    var h = historialFases(tot, id);
+    if (h.length) return h[h.length - 1].fase;
+    var e = perId(tot.Empreses || [], id);
+    return (e && FASE_ETAPA[e.etapa_crm]) || 'Lead';
+  }
+
+  function desarCrm(tot, u, taula, existent, fila) {
+    if (fila.id && !existent) throw error('No existeix el registre');
+    var b = {};
+    CAMPS_CRM[taula].forEach(function (c) { b[c] = text(existent ? existent[c] : ''); });
+    var posa = function (camps) { camps.forEach(function (c) { if (fila[c] !== undefined) b[c] = text(fila[c]).trim(); }); };
+    var cal = function (c, msg) { if (!text(b[c]).trim()) throw error(msg); };
+    var qui = text(u.nom) || u.email;
+    var avui = avuiIso();
+    var calEmpresa = function () { if (!perId(tot.Empreses || [], b.empresa_id) && !perId(tot.CRM_Empreses || [], b.empresa_id)) throw error("No s'ha trobat l'empresa"); };
+    var calResponsable = function () { var t = perId(tot.Tutors || [], b.responsable_id); if (!t || t.tipus !== 'Centre') throw error('Assigna un responsable del centre'); };
+
+    if (taula === 'CRM_Empreses') {
+      posa(CAMPS_CRM.CRM_Empreses.filter(function (c) { return c !== 'id' && c !== 'data_alta'; }));
+      if (!existent) b.data_alta = avui;
+      if (b.empresa_id && !perId(tot.Empreses || [], b.empresa_id)) throw error("No s'ha trobat l'empresa a import_empresa");
+      if (b.perfil.split(';').some(function (p) { return p && PERFILS.indexOf(p) === -1; })) throw error('Perfil no vàlid');
+      b.email = norm(b.email);
+      if (b.email && !correuValid(b.email)) throw error('El correu no és vàlid');
+      if (b.web && !/^https?:\/\//i.test(b.web)) b.web = 'https://' + b.web;
+      if (!b.empresa_id) {
+        cal('nom', "Indica el nom de l'empresa");
+        var cif = clauCif(b.cif), cn = clauNom(b.nom);
+        var igual = (tot.Empreses || []).concat((tot.CRM_Empreses || []).filter(function (x) { return x.id !== b.id && !x.empresa_id; }))
+          .filter(function (e) { return (cif && clauCif(e.cif) === cif) || (cn && clauNom(e.nom) === cn); })[0];
+        // En desvincular o editar una candidata, la coincidència amb import_empresa es resol vinculant-la
+        if (igual && !existent) throw error('Aquesta empresa ja és a la cartera: ' + igual.nom);
+      }
+      return b;
+    }
+
+    if (taula === 'CRM_Fases') {
+      if (existent) throw error("L'historial de fases no es modifica: registra un canvi nou");
+      posa(CAMPS_CRM.CRM_Fases.filter(function (c) { return ['id', 'fase_anterior', 'registrat_per', 'registrat_el'].indexOf(c) === -1; }));
+      calEmpresa(); calResponsable();
+      if (FASES.indexOf(b.fase) === -1) throw error('Tria una fase');
+      b.data = b.data || avui;
+      if (!esData(b.data)) throw error('La data no és vàlida');
+      if (b.data > avui) throw error('La data del canvi de fase no pot ser futura');
+      b.fase_anterior = faseActual(tot, b.empresa_id);
+      if (b.fase_anterior === b.fase) throw error("L'empresa ja és a la fase «" + b.fase + '»');
+      cal('evidencia', b.fase === 'Tancada sense acord' ? 'Indica el motiu' : "Indica l'evidència del canvi");
+      if (b.fase === 'Reunió') cal('cita', 'Indica el dia i l\'hora de la reunió');
+      if (b.fase === 'Proposta acceptada') cal('confirmat_per', "Indica qui ha confirmat l'acceptació");
+      if (b.fase === 'Formalitzada') cal('referencia', "Indica la referència de l'acord");
+      b.registrat_per = qui; b.registrat_el = avui;
+      return b;
+    }
+
+    if (taula === 'CRM_Pendents') {
+      posa(['tipus', 'titol', 'data', 'hora', 'participants', 'responsable_id', 'estat', 'notes']);
+      if (!existent) { posa(['empresa_id', 'comunicacio_id']); b.creat_per = qui; b.data_creacio = avui; b.estat = b.estat || 'Obert'; }
+      if (b.empresa_id) calEmpresa();
+      cal('titol', 'Indica què cal fer');
+      if (!esData(b.data)) throw error('Indica la data');
+      if (TIPUS_PENDENT.indexOf(b.tipus) === -1) throw error('Tipus de pendent no vàlid');
+      if (ESTATS_PENDENT.indexOf(b.estat) === -1) throw error('Estat de pendent no vàlid');
+      if (b.estat === 'Obert') calResponsable();
+      b.data_tancament = b.estat === 'Fet' ? (b.data_tancament || avui) : '';
+      return b;
+    }
+
+    if (taula === 'CRM_Comunicacions') {
+      b.data_actualitzacio = avui;
+      if (!existent) {
+        posa(['empresa_id', 'fil_id', 'sentit', 'responsable_id']);
+        b.creat_per = qui; b.data_creacio = avui;
+        if (b.sentit !== 'Rebuda') b.sentit = 'Sortida';
+      }
+      calEmpresa();
+      if (b.fil_id) {
+        var arrel = perId(tot.CRM_Comunicacions || [], b.fil_id);
+        var real = function (id) { var v = perId(tot.CRM_Empreses || [], id); return (v && v.empresa_id) || id; };
+        if (!arrel || real(arrel.empresa_id) !== real(b.empresa_id)) {
+          throw error("El fil no és d'aquesta empresa");
+        }
+      }
+      if (b.sentit === 'Rebuda') {
+        posa(['assumpte', 'cos', 'tipus_resposta', 'data_rebuda', 'responsable_id']);
+        cal('cos', 'Escriu un resum de la resposta');
+        b.data_rebuda = b.data_rebuda || avui;
+        if (!esData(b.data_rebuda) || b.data_rebuda > avui) throw error('La data de la resposta no és vàlida');
+        if (['Humana', 'Automàtica'].indexOf(b.tipus_resposta) === -1) b.tipus_resposta = 'Humana';
+        b.estat = (fila.estat || b.estat) === 'Atesa' ? 'Atesa' : 'Rebuda';
+        return b;
+      }
+      if (b.estat === 'Enviat') throw error('Aquest enviament ja està registrat i no es pot canviar');
+      var abans = b.estat;
+      var canviat = ['destinatari', 'assumpte', 'cos'].some(function (c) { return fila[c] !== undefined && text(fila[c]).trim() !== text(b[c]).trim(); });
+      posa(['plantilla', 'destinatari', 'assumpte', 'cos', 'responsable_id']);
+      if (!existent) {
+        // La versió de la identitat la posa el servidor: la que és vigent en crear l'esborrany
+        var vig = identitatVigent(tot);
+        b.identitat_versio = vig ? vig.versio : '';
+      }
+      if (canviat || !abans) { b.estat = 'Esborrany'; b.revisat_per = ''; b.revisat_data = ''; }
+      if (fila.estat === 'Revisat' && b.estat !== 'Revisat') {
+        if (!correuValid(b.destinatari)) throw error('Indica un correu de destinatari vàlid');
+        cal('assumpte', "Falta l'assumpte"); cal('cos', 'Falta el text');
+        var buits = (b.assumpte + '\n' + b.cos).match(/\[[^\]\n]+\]/);
+        if (buits) throw error('Queda text per completar: ' + buits[0]);
+        b.estat = 'Revisat'; b.revisat_per = qui; b.revisat_data = avui;
+      } else if (fila.estat === 'Enviat') {
+        if (canviat || b.estat !== 'Revisat') throw error("Abans de registrar l'enviament cal revisar el text");
+        posa(['enviat_data']);
+        b.enviat_data = b.enviat_data || avui;
+        if (!esData(b.enviat_data) || b.enviat_data > avui) throw error("La data d'enviament no és vàlida");
+        b.estat = 'Enviat'; b.enviat_per = qui;
+      }
+      return b;
+    }
+
+    // Identitat del centre: un sol esborrany i versions aprovades que ja no es toquen
+    if (existent && existent.estat === 'Aprovada') throw error('Una versió aprovada no es modifica: crea un esborrany nou');
+    if (!existent) {
+      if ((tot.Identitat_centre || []).some(function (x) { return x.estat === 'Esborrany'; })) throw error('Ja hi ha un esborrany: edita\'l');
+      b.creat_per = qui; b.data_creacio = avui; b.estat = 'Esborrany';
+    }
+    posa(['proposit', 'perfils', 'modalitats', 'to', 'signatura', 'limits', 'fonts']);
+    b.data_actualitzacio = avui;
+    if (fila.estat === 'Aprovada') {
+      ['proposit', 'perfils', 'modalitats', 'to', 'signatura', 'limits'].forEach(function (c) { cal(c, 'Respon totes les preguntes abans d\'aprovar (només les fonts són opcionals)'); });
+      var vigent = identitatVigent(tot);
+      b.versio = String((vigent ? Number(vigent.versio) : 0) + 1);
+      b.estat = 'Aprovada'; b.aprovat_per = qui; b.aprovat_data = avui;
+    }
+    return b;
+  }
+
+  function identitatVigent(tot) {
+    return (tot.Identitat_centre || []).filter(function (x) { return x.estat === 'Aprovada'; })
+      .sort(function (a, b) { return Number(b.versio) - Number(a.versio); })[0] || null;
+  }
+
+  function esborrarCrm(tot, taula, f) {
+    if (taula === 'CRM_Fases') {
+      var h = historialFases(tot, f.empresa_id);
+      // Es mira des de l'empresa vinculada, si n'hi ha
+      var vinc = perId(tot.CRM_Empreses || [], f.empresa_id);
+      if (vinc && vinc.empresa_id) h = historialFases(tot, vinc.empresa_id);
+      if (h[h.length - 1].id !== f.id) throw error("Només es pot desfer l'últim canvi de fase");
+    }
+    if (taula === 'CRM_Comunicacions' && f.estat === 'Enviat') throw error("Un enviament registrat no s'esborra");
+    if (taula === 'CRM_Comunicacions' && (tot.CRM_Comunicacions || []).some(function (c) { return c.fil_id === f.id; })) throw error('Aquest missatge té respostes al fil');
+    if (taula === 'Identitat_centre' && f.estat === 'Aprovada') throw error("Una versió aprovada no s'esborra");
+    if (taula === 'CRM_Empreses') {
+      if (f.empresa_id) throw error("Aquesta fitxa està vinculada a una empresa: desvincula-la abans");
+      if (['CRM_Fases', 'CRM_Pendents', 'CRM_Comunicacions', 'Interaccions'].some(function (t) { return (tot[t] || []).some(function (x) { return x.empresa_id === f.id; }); })) {
+        throw error("Aquesta empresa té activitat: tanca-la sense acord en lloc d'esborrar-la");
+      }
+    }
+    return true;
+  }
+
+  /** Diversos desaments del CRM alhora: o es desen tots o cap. Retorna { ops, ids } sense tocar `llibre`. */
+  function desarLot(llibre, tot, u, files) {
+    if (!files || !files.length || files.length > 100) throw error('No hi ha res per desar');
+    var l = copia(llibre), ops = [], ids = [];
+    files.forEach(function (x) {
+      if (TAULES_LOT.indexOf(x.taula) === -1) throw error('Taula no vàlida');
+      var fila = x.fila || {};
+      if (x.taula === 'Empreses') { // d'una empresa, el CRM només pot canviar la data del proper contacte (Portal_Empreses)
+        if (!perId(tot.Empreses || [], fila.id)) throw error("No s'ha trobat l'empresa");
+        fila = triar(fila, ['id', 'proper_contacte']);
+      }
+      var f = autoritzarDesar(tot, u, x.taula, fila);
+      if (!f.id) f.id = nouId(tot, x.taula);
+      var o = Llibre.operacionsDesar(l, tot, x.taula, f);
+      Llibre.aplicar(l, o);
+      tot = Llibre.llegir(l);
+      ops = ops.concat(o); ids.push(f.id);
+    });
+    return { ops: ops, ids: ids };
   }
 
   // ---------- Contrasenyes ----------
@@ -639,6 +857,8 @@ var Regles = (function () {
   }
 
   return {
+    FASES: FASES, PERFILS: PERFILS, CANALS: CANALS, TIPUS_PENDENT: TIPUS_PENDENT, idsEmpresa: idsEmpresa, historialFases: historialFases, faseActual: faseActual,
+    identitatVigent: identitatVigent, clauNom: clauNom, clauCif: clauCif, desarLot: desarLot,
     TAULES: TAULES, ROLS: ROLS, ESTATS_CANDIDATURA: ESTATS_CANDIDATURA, ESTATS_CANDIDATURA_TANCATS: ESTATS_CANDIDATURA_TANCATS,
     ESTATS_CANDIDATURA_EMPRESA: ESTATS_CANDIDATURA_EMPRESA, ESTATS_OFERTA_EMPRESA: ESTATS_OFERTA_EMPRESA,
     TIPUS_FESTIU: TIPUS_FESTIU, HORES_DIA: HORES_DIA, HORES_PER_DEFECTE: HORES_PER_DEFECTE, CODIS_CICLE: CODIS_CICLE,

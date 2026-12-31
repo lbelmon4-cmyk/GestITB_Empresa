@@ -11,6 +11,8 @@
  *
  * Pestanyes pròpies del portal (es creen soles si no hi són; capçalera a la fila 1):
  *  - Ofertes, Candidatures, Usuaris, Interaccions, Seguiments, Documents
+ *  - CRM_Empreses, CRM_Fases, CRM_Pendents, CRM_Comunicacions, Identitat_centre: relació amb les empreses.
+ *    Cap d'aquestes no escriu mai a les pestanyes de l'institut.
  *  - Portal_Empreses, Portal_Alumnes, Portal_Practiques, Portal_Tutors: camps del portal que no
  *    tenen columna a les pestanyes de l'institut (etapa del CRM, conveni, hores, CV...).
  *
@@ -44,7 +46,8 @@ var Llibre = (function () {
   var F_TUTORS = 'Tutors';
   var ID_PORTAL = 'ID portal';
   var ESTATS_CANDIDATURA_ANTICS = { 'Enviada': 'Presentada', 'En revisió': 'En procés', 'Acceptada': 'Seleccionat/da', 'Retirada': 'Rebutjada' };
-  var NATIVES = ['Interaccions', 'Seguiments', 'Documents', 'Ofertes', 'Candidatures', 'Usuaris', 'Festius', 'Calendaris'];
+  var NATIVES = ['Interaccions', 'Seguiments', 'Documents', 'Ofertes', 'Candidatures', 'Usuaris', 'Festius', 'Calendaris',
+    'CRM_Empreses', 'CRM_Fases', 'CRM_Pendents', 'CRM_Comunicacions', 'Identitat_centre'];
   var EXTRES = { Empreses: 'Portal_Empreses', Alumnes: 'Portal_Alumnes', Practiques: 'Portal_Practiques', Tutors: 'Portal_Tutors' };
 
   // ---- Correspondència camp del portal -> capçalera de l'institut
