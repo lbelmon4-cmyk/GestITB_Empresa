@@ -370,3 +370,13 @@ button.dia:hover { outline: 2px solid var(--info); outline-offset: 1px; }
 .seguiment-acord .nota { margin: .3rem 0 0; }
 /* Vacances o festiu propi d'un acord (no del calendari escolar) */
 .dia.dia-propi, .dia-mostra.dia-propi { box-shadow: inset 0 0 0 2px #1d1d1f; }
+
+/* Pregunta a la IA */
+.preguntes-ia { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; margin: .8rem 0; }
+.preguntes-ia .boton { white-space: normal; text-align: left; }
+#ia-error .nota { margin: .7rem 0 0; }
+.contenido-ventana > .acciones { margin: .8rem 0; }
+.config-ia { border-top: 1px solid var(--vora); padding-top: .8rem; }
+.config-ia summary { cursor: pointer; font-weight: 600; color: var(--primari); }
+/* Al mòbil no hi ha la IA de l'estació: el botó hi sobraria */
+@media (max-width: 760px) { #b-ia { display: none; } }
